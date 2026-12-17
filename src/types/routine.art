@@ -132,6 +132,18 @@ define :routine [
         irAt \f after_
     ]
 
+    place: method [line :integer column :integer][
+        ;; description: « whatever comes next, is written there: in the program's `source`
+        ;; returns: :nothing
+        irPlace \f line column
+    ]
+
+    watch: method [name :literal :string v :irVariable][
+        ;; description: « a variable that debuggers should show - & what it's called in there
+        ;; returns: :nothing
+        irWatch \f to :string name v\v
+    ]
+
     raw: method [t :type :block line :string][
         ;; description: « an instruction, as it is in LLVM: for whatever there's no word for
         ;; returns: :irValue :null
