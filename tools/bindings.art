@@ -48,6 +48,9 @@ exceptions: #[
     "LLVMRunFunction/args": "[:pointer]"
     "LLVMOrcDisposeSymbols/symbols": ":pointer"
     "LLVMGetSubtypes/arr": ":pointer"
+    "LLVMCreateMemoryBufferWithMemoryRange/inputData": ":binary"
+    "LLVMCreateMemoryBufferWithMemoryRangeCopy/inputData": ":binary"
+    "LLVMConstDataArray/data": ":binary"
 ]
 
 ; (an address is an address: we may want to call what's there)

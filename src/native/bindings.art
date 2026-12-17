@@ -767,8 +767,8 @@ createModuleProviderForExistingModule:      native 'LLVMCreateModuleProviderForE
 disposeModuleProvider:                      native 'LLVMDisposeModuleProvider [m :pointer] :nothing
 createMemoryBufferWithContentsOfFile:       native 'LLVMCreateMemoryBufferWithContentsOfFile [path :string 'outMemBuf :pointer 'outMessage :pointer] :cint
 createMemoryBufferWithSTDIN:                native 'LLVMCreateMemoryBufferWithSTDIN ['outMemBuf :pointer 'outMessage :pointer] :cint
-createMemoryBufferWithMemoryRange:          native 'LLVMCreateMemoryBufferWithMemoryRange [inputData :string inputDataLength :csize bufferName :string requiresNullTerminator :cint] :pointer
-createMemoryBufferWithMemoryRangeCopy:      native 'LLVMCreateMemoryBufferWithMemoryRangeCopy [inputData :string inputDataLength :csize bufferName :string] :pointer
+createMemoryBufferWithMemoryRange:          native 'LLVMCreateMemoryBufferWithMemoryRange [inputData :binary inputDataLength :csize bufferName :string requiresNullTerminator :cint] :pointer
+createMemoryBufferWithMemoryRangeCopy:      native 'LLVMCreateMemoryBufferWithMemoryRangeCopy [inputData :binary inputDataLength :csize bufferName :string] :pointer
 getBufferStart:                             native 'LLVMGetBufferStart [memBuf :pointer] :string
 getBufferSize:                              native 'LLVMGetBufferSize [memBuf :pointer] :csize
 disposeMemoryBuffer:                        native 'LLVMDisposeMemoryBuffer [memBuf :pointer] :nothing
@@ -833,7 +833,7 @@ isAtomic:                                   native 'LLVMIsAtomic [inst :pointer]
 getAtomicSyncScopeID:                       native 'LLVMGetAtomicSyncScopeID [atomicInst :pointer] :cuint
 setAtomicSyncScopeID:                       native 'LLVMSetAtomicSyncScopeID [atomicInst :pointer ssid :cuint] :nothing
 getRawDataValues:                           native 'LLVMGetRawDataValues [c :pointer 'sizeInBytes :csize] :string
-constDataArray:                             native 'LLVMConstDataArray [elementTy :pointer data :string sizeInBytes :csize] :pointer
+constDataArray:                             native 'LLVMConstDataArray [elementTy :pointer data :binary sizeInBytes :csize] :pointer
 getICmpSameSign:                            native 'LLVMGetICmpSameSign [inst :pointer] :cint
 setICmpSameSign:                            native 'LLVMSetICmpSameSign [inst :pointer sameSign :cint] :nothing
 getOrInsertFunction:                        native 'LLVMGetOrInsertFunction [m :pointer name :string nameLen :csize functionTy :pointer] :pointer

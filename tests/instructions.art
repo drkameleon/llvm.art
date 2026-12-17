@@ -24,7 +24,8 @@ told: function [message][
 context: llvm\contextCreate
 read?: function [p][
     code: irCode p
-    buffer: llvm\createMemoryBufferWithMemoryRangeCopy code size to :binary code "test"
+    data: to :binary code
+    buffer: llvm\createMemoryBufferWithMemoryRangeCopy data size data "test"
     module_: null
     message: null
     unless zero? llvm\parseIRInContext context buffer 'module_ 'message ->

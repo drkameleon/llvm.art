@@ -70,7 +70,8 @@ llvm\disposeBuilder builder
 ; a program in IR -> its module
 parsed: function [p][
     code: irCode p
-    buffer: llvm\createMemoryBufferWithMemoryRangeCopy code size to :binary code "text"
+    data: to :binary code
+    buffer: llvm\createMemoryBufferWithMemoryRangeCopy data size data "text"
     module_: null
     unless zero? llvm\parseIRInContext context buffer 'module_ 'message ->
         panic.unstyled (told message) ++ "\n" ++ code
