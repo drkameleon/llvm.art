@@ -3,3 +3,6 @@
 
 # IDEs
 .vscode/
+
+# LLVM, for local testing
+.llvm/
