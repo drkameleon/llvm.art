@@ -1,0 +1,180 @@
+;===============================================
+; Programs: checked, optimized, run & written
+;
+;   arturo tests/program.art
+;===============================================
+
+import 'llvm!
+
+check: function [what :string ok :logical][
+    unless ok -> panic.unstyled ~"✘ |what|"
+    print ~"✔ |what|"
+]
+
+; is it an error - that one, with these words in it?
+fails?: function [kind :errorKind words :string action :block][
+    err: try action
+    and? -> error? err
+         -> and? -> err\kind = kind
+                 -> contains? err\message words
+]
+
+;---------------------------
+; From text
+;---------------------------
+
+squares: program {
+    define i64 @square(i64 %n) {
+        %r = mul i64 %n, %n
+        ret i64 %r
+    }
+    define internal i64 @hidden() {
+        ret i64 1
+    }
+    define double @half(double %x) {
+        %r = fdiv double %x, 2.0
+        ret double %r
+    }
+    define i1 @odd(i32 %n) {
+        %r = trunc i32 %n to i1
+        ret i1 %r
+    }
+}!
+check "text: its functions" ["square" "half" "odd"] = squares\functions
+check "text: as a string" "<program: square, half, odd>" = to :string squares
+check "text: as IR" contains? squares\ir "define i64 @square(i64 %n)"
+
+native: squares\run!
+check "run: integers" 49 = native\square 7
+check "run: floating-point numbers" 1.25 = native\half 2.5
+check "run: logicals" and? native\odd 3 not? native\odd 4
+
+;---------------------------
+; From our own IR
+;---------------------------
+
+p: irProgram "ours"
+irDeclare p "strlen" :i64 [:string]
+irDeclare p "ask" :i64 [:i64]
+
+f: irFunction p "greeting" :string []
+irReturn f irText p "hello, |you|"
+
+f: irFunction p "length" :i64 [text :string]
+irReturn f irCall f "strlen" @[irParam f 'text]
+
+f: irFunction p "biggest" :u8 []
+irReturn f irConstAs :u8 255
+
+f: irFunction p "twice" :i64 [n :i64]
+irReturn f irCall f "ask" @[irCall f "ask" @[irParam f 'n]]
+
+f: irFunction p "both" [:i64 :i64] []
+irReturn f irConstAs [:i64 :i64] [1 2]
+
+triple_: callback [n :i64] :i64 function [n][ n * 3 ]
+ours: program p!
+native: ours\runWith #[ask: triple_]!
+check "ours: texts" "hello, |you|" = native\greeting
+check "ours: ...& the other way round (& C's functions)" 6 = native\length "arturo"
+check "ours: numbers without a sign" 255 = native\biggest
+check "ours: a function of ours, from there" 45 = native\twice 5
+check "ours: what can't be called from here" fails? llvmFailed "`both` can't be called" [native\both]
+
+;---------------------------
+; Faster
+;---------------------------
+
+loop_: {
+    define i64 @sum() {
+    entry:
+        br label %next
+    next:
+        %i = phi i64 [ 1, %entry ], [ %j, %next ]
+        %s = phi i64 [ 0, %entry ], [ %t, %next ]
+        %t = add i64 %s, %i
+        %j = add i64 %i, 1
+        %c = icmp sgt i64 %j, 100
+        br i1 %c, label %done, label %next
+    done:
+        ret i64 %t
+    }
+}
+p: program loop_!
+p\optimize
+check "optimize: there's nothing left to do" contains? p\ir "ret i64 5050"
+p: program loop_!
+p\optimizeWith 0
+check "optimizeWith: a level" contains? p\ir "phi"
+p\optimizeWith 3
+check "optimizeWith: a higher one" contains? p\ir "ret i64 5050"
+p: program loop_!
+p\optimizeWith "instcombine"
+check "optimizeWith: passes" contains? p\ir "phi"
+check "optimizeWith: none like that" fails? llvmFailed "unknown" [p\optimizeWith "magic"]
+
+;---------------------------
+; To a file
+;---------------------------
+
+folder: path\temp
+place: function [name][ folder ++ "llvm-test" ++ name ]
+
+squares\write place ".ll"
+check "write: IR" contains? read place ".ll" "@square"
+again: program read place ".ll"!
+check "write: ...read again" ["square" "half" "odd"] = again\functions
+
+squares\write place ".bc"
+again: program read.binary place ".bc"!
+check "write: bitcode, read again" ["square" "half" "odd"] = again\functions
+
+squares\write place ".s"
+check "write: assembly" contains? read place ".s" "square"
+
+squares\write place ".o"
+check "write: an object file" 0 < size read.binary place ".o"
+
+squares\write.for: "aarch64-unknown-linux-gnu" place ".o"
+check "write.for: another machine" [127 69 76 70] = first.n: 4 to :block read.binary place ".o"
+squares\write.for: "wasm32" place ".o"
+check "write.for: ...& another one" [0 97 115 109] = first.n: 4 to :block read.binary place ".o"
+
+check "write: what's that?" fails? llvmFailed "what should" [squares\write place ".txt"]
+check "write: for whom?" fails? llvmFailed "" [squares\write.for: "toaster" place ".o"]
+
+loop [".ll" ".bc" ".s" ".o"] 'one -> delete place one
+
+;---------------------------
+; Executables
+;---------------------------
+
+p: irProgram "executable"
+irDeclare p "answer" :i32 []
+irDeclare p "printf" :i32 [:string ...]
+f: irFunction p "main" :i32 []
+discard irCall f "printf" @[irText p "the answer is %d\n" irCall f "answer" []]
+irReturn f irConstAs :i32 0
+
+write "int answer(void) { return 42; }" place ".c"
+p: program p!
+p\build.with: @[place ".c"] place ""
+check "build" "the answer is 42" = strip execute place ""
+delete place ""
+check "build: what went wrong" fails? llvmFailed "answer" [p\build place ""]
+delete place ".c"
+
+;---------------------------
+; Mistakes
+;---------------------------
+
+check "mistakes: it's not IR" fails? llvmInvalid "^" [program "define i64 @f() { return 1 }"]
+check "mistakes: it's wrong" fails? llvmInvalid "does not dominate" [
+    program "define i64 @f() {\n  %a = add i64 %b, 1\n  %b = add i64 1, 1\n  ret i64 %a\n}"
+]
+check "mistakes: not even bitcode" fails? llvmInvalid "bitcode" [program to :binary "hello"]
+
+squares\close
+squares\close
+check "closed" "<program: closed>" = to :string squares
+check "closed: no more" fails? llvmFailed "closed" [squares\ir]
