@@ -129,6 +129,8 @@ arInfer: function [definitions][
     while [and? learning rounds < 5 + size definitions][
         learning: false
         rounds: rounds + 1
+        ; (the last round finds them all - see: `arRecursive?`)
+        arState\calls: []
         arProgram definitions
         arOutside
         loop definitions 'one [
@@ -181,7 +183,6 @@ arCompile: function [code][
     definitions: arDefinitions code
     arInfer definitions
     arProgram definitions
-    arState\calls: []
     arOutside
     loop definitions 'one ->
         ignored: arFunction one\0 one\2 get arState\program\functions arInner one\0
