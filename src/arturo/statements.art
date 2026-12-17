@@ -14,9 +14,14 @@
 ; a block: its last value - or null, if there isn't one
 arBlock: function [tokens][
     earlier: arEnter tokens
+    f: arState\f
+    now: f\now
+    place: f\place
     last_: null
     while [not? null? arPeek] -> last_: arStatement
     arLeave earlier
+    f\now: now
+    f\place: place
     last_
 ]
 
@@ -38,12 +43,14 @@ arAssign: function [word v][
     if null? p [
         p: arNewVariable word v\1
         set arState\variables word p
+        unless null? p -> irWatch arState\f word p
     ]
     unless null? p -> irStore arState\f (arExpect v p\2 "`" ++ word ++ "`") p
 ]
 
 arStatement: function [][
     token: arTake
+    ignored: arWhere token
     kind: type token
     if arOtherStatement token -> return null
 

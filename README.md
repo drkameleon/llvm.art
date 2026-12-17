@@ -122,6 +122,7 @@ They are the ones you already know from `foreign` & `define`:
 | blocks | `irLabel` `irAt` `irJump` `irBranch` `irSwitch` `irPhi` `irFrom` `irReturn` `irUnreachable` |
 | exceptions | `irInvoke` `irLanding` `irResume` |
 | threads | `irAtomic` `irExchange` `irFence` |
+| debuggers | `irSource` `irPlace` `irWatch` |
 
 The operation goes by the name it has in LLVM - along with its flags, if any: `irBinary f "add nsw" a b`, `irCompare f "slt" a b`, `irCast f "sext" v :i64`.
 
@@ -136,6 +137,26 @@ irNote p "!{!\"metadata\"}"       ; => "!0": how to refer to it
 f\attributes: "nounwind alwaysinline"
 f\linkage: "internal"
 ```
+
+#### For debuggers
+
+Say where each thing comes from - & a debugger will show *your* code, whatever language that is: with its lines, its functions & its variables.
+
+```arturo
+p: irProgram "demo"
+irSource p "demo.toy" "/home/me"        ; first: the file (& the folder it's in)
+
+f: irFunction p "double" :i64 [n :i64]
+irPlace f 1 1                           ; from here on, we're at line 1, column 1
+n: irVariable f :i64
+irStore f (irParam f 'n) n
+irWatch f "n" n                         ; a variable that should be shown
+
+irPlace f 2 5
+irReturn f irBinary f "mul" irLoad f n irConst 2
+```
+
+With `irBuild`, the executable is ready for `lldb` or `gdb`. Functions from many files? One more `irSource`, before the ones of each file. And without any, `irPlace` & `irWatch` do nothing: so, a compiler may always call them.
 
 #### Running it
 
@@ -208,6 +229,7 @@ f\give sum
 | `call` | another routine, or anything that the program `uses`: `demo\uses 'printf [:string ...] :i32` |
 | `give` | return (`null`: nothing) |
 | `raw` | any other instruction, as LLVM has it |
+| `place` `watch` | for debuggers: where what follows comes from (line & column) & which variables to show - after a `demo\source "demo.toy"` |
 
 | On a value | |
 |---|---|

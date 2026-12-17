@@ -75,6 +75,23 @@ define :program [
         irDeclare \drafted (to :string name) returns params
     ]
 
+    source: method [file :string][
+        ;; description: « the file it comes from, for debuggers: for all the routines that come next (see also: the `place` & `watch` of a routine)
+        ;; returns: :nothing
+        ;; example: {
+        ;;      demo: program 'demo!
+        ;;      demo\source "demo.toy"
+        ;;      f: demo\routine 'twice [n :i64] :i64!
+        ;;      f\place 1 1
+        ;;      n: f\variable :i64 f\param 'n
+        ;;      f\watch 'n n
+        ;;      f\place 2 5
+        ;;      f\give n + n
+        ;; }
+        full: (absolute? file)? -> file -> join.path @[path\current file]
+        irSource \drafted (extract.basename full) extract.directory full
+    ]
+
     ir: method [][
         ;; description: « get program's IR, as LLVM sees it
         ;; returns: :string
@@ -211,6 +228,12 @@ define :program [
         \write object
         files: join.with:" " map @[object] ++ others 'one -> ~{"|one|"}
         result: execute.code ~{cc |files| -o "|file|" 2>&1}
+
+        ; (macOS leaves what's for debuggers in the object file: let's keep it)
+        if and? -> zero? result\code
+                -> and? -> sys\os = 'macos
+                        -> contains? \ir "!llvm.dbg.cu = " ->
+            result: execute.code ~{dsymutil "|file|" 2>&1}
         delete object
         unless zero? result\code -> throw.as: llvmFailed strip result\output
     ]

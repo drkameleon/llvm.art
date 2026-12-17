@@ -28,6 +28,7 @@
 ;   arOutside                   the code outside of all functions
 ;   arStart name                a function has just started
 ;   arPower a b                 ^, for integers
+;   arWhere token               where we are: for those who know the lines (see: `irPlace`)
 ;
 ;   arOtherDefinition code i    name: foreign ... (how many tokens: 0, if it's not one of ours)
 ;   arUntyped name              the type of a parameter without any

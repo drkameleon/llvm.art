@@ -25,8 +25,11 @@ irBuild: function [p output :string others :block][
     source: output ++ ".ll"
     irSave p source
     if exists? output -> delete output
+    ; (for a debugger: exactly what's been written)
+    level: "-O2"
+    unless null? p\source -> level: "-g -O0"
     files: join.with:" " map (@[source] ++ others) 'file -> "'" ++ file ++ "'"
-    said: execute "clang -O2 -Wno-override-module " ++ files ++ " -o '" ++ output ++ "' 2>&1"
+    said: execute "clang " ++ level ++ " -Wno-override-module " ++ files ++ " -o '" ++ output ++ "' 2>&1"
     delete source
     if exists? output -> return ""
     if empty? strip said -> return "clang didn't make anything"
