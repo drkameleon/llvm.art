@@ -1,0 +1,51 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/native/library.art
+;===============================================
+
+; Where libLLVM is, which version - & how we get a function of it
+
+oldest: 18
+newest: 40          ; (there's no such thing, yet: it's just how far we look)
+versions: to :block newest..oldest
+
+; what it's called - or where Homebrew, MacPorts, Debian & co. put it:
+; the system wouldn't look for it there, on its own
+places: case sys\os [
+    'macos -> ["LLVM"
+              "/opt/homebrew/opt/llvm/lib/libLLVM.dylib"
+              "/usr/local/opt/llvm/lib/libLLVM.dylib"]
+             ++ (map versions 'v -> ~"/opt/homebrew/opt/llvm@|v|/lib/libLLVM.dylib")
+             ++ (map versions 'v -> ~"/usr/local/opt/llvm@|v|/lib/libLLVM.dylib")
+             ++ map versions 'v -> ~"/opt/local/libexec/llvm-|v|/lib/libLLVM.dylib"
+    'windows -> ["LLVM-C" "libLLVM"]
+    any -> ["LLVM"]
+           ++ (map versions 'v -> ~"libLLVM.so.|v|.1")
+           ++ map versions 'v -> ~"libLLVM-|v|.so"
+]
+import.library places
+
+major: 0
+minor: 0
+patch: 0
+do [
+    version: foreign 'LLVMGetVersion ['major :cuint 'minor :cuint 'patch :cuint] :nothing
+    version 'major 'minor 'patch
+]
+if major < oldest ->
+    throw ~"it's LLVM |major| - & we need |oldest|, or newer"
+
+; a function of it - or, if the version we've got
+; doesn't have that one: an error, only once it's called
+native: function [symbol params result][
+    found: null
+    err: try [ found: foreign symbol params result ]
+    (error? err)? -> function.import: [symbol major] [][ throw ~"there's no `|symbol|` in LLVM |major|" ]
+                  -> var 'found
+]
