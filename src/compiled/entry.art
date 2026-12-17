@@ -62,6 +62,15 @@ export module [
                 call void @longjmp(ptr %start, i32 1)
                 unreachable
             }
+
+            define internal void @"ar.over"(ptr %start, ptr %deepest, ptr %others) {
+                %blocks = load ptr, ptr @"ar.blocks"
+                call void @"ar.free"(ptr %blocks)
+                store ptr %start, ptr @"ar.start"
+                store ptr %deepest, ptr @"ar.deepest"
+                store ptr %others, ptr @"ar.blocks"
+                ret void
+            }
         }
     ]
 
@@ -70,39 +79,117 @@ export module [
     ; whatever was there has to go back there)
     outer: method [name_ found][
         t: irType found\result
-        given: join.with: ", " map.with:'i found\types 'one -> ~{|irType one| %"|get found\names i|"}
-        call_: ~{call |t| @"|arInner name_|"(|given|)}
+        given: []
+        passed: []
+        headers: ""
+        loop.with:'i found\types 'one [
+            each: ~{%"|get found\names i|"}
+            switch blockType? one [
+                ; (where its numbers are & how many - so, that's a header)
+                'given ++ ~{ptr |each|, i64 %"ar.size.|i|"}
+                'passed ++ ~{|one| %"ar.block.|i|"}
+                headers: headers ++ ~{
+                    %"ar.header.|i|" = alloca { i64, i64, ptr, ptr }
+                    %"ar.numbers.|i|" = getelementptr i64, ptr %"ar.header.|i|", i64 2
+                    store { i64, i64, ptr, ptr } { i64 0, i64 -1, ptr null, ptr null }, ptr %"ar.header.|i|"
+                    store i64 %"ar.size.|i|", ptr %"ar.header.|i|"
+                    store ptr |each|, ptr %"ar.numbers.|i|"
+                    %"ar.block.|i|" = insertvalue |one| poison, ptr %"ar.header.|i|", 0
+                } ++ "\n"
+            ][
+                'given ++ ~"|irType one| |each|"
+                'passed ++ ~"|irType one| |each|"
+            ]
+        ]
+        given: join.with: ", " given
+        call_: ~{call |t| @"|arInner name_|"(|join.with:", " passed|)}
         zero: "ret void"
         value: ""
         fine: "ret void"
         unless t = "void" [
-            value: "%v = "
-            fine: ~"ret |t| %v"
+            value: "%ar.v = "
+            fine: ~"ret |t| %ar.v"
             zero: ~"ret |t| zeroinitializer"
+        ]
+        if blockType? found\result [
+            call_: call_ ++ "\n" ++ ~{
+                %ar.result = extractvalue |t| %ar.v, 0
+                %ar.given = call ptr @"ar.give"(ptr %ar.result)
+            }
+            fine: "ret ptr %ar.given"
+            zero: "ret ptr null"
+            t: "ptr"
         ]
         ~{
             define |t| @"|name_|"(|given|) {
-                %before = load ptr, ptr @"ar.start"
-                %deepest = load ptr, ptr @"ar.deepest"
-                %start = alloca [64 x i64], align 16
-                %again = call i32 @_setjmp(ptr %start) returns_twice
-                %first = icmp eq i32 %again, 0
-                br i1 %first, label %go, label %stopped
-            go:
-                store ptr %start, ptr @"ar.start"
-                %here = call ptr @llvm.frameaddress.p0(i32 0)
-                %far = getelementptr i8, ptr %here, i64 -|\depth|
-                store ptr %far, ptr @"ar.deepest"
+                %ar.before = load ptr, ptr @"ar.start"
+                %ar.deeper = load ptr, ptr @"ar.deepest"
+                %ar.others = load ptr, ptr @"ar.blocks"
+                |headers|
+                %ar.here = alloca [64 x i64], align 16
+                %ar.again = call i32 @_setjmp(ptr %ar.here) returns_twice
+                %ar.first = icmp eq i32 %ar.again, 0
+                br i1 %ar.first, label %ar.go, label %ar.stopped
+            ar.go:
+                store ptr %ar.here, ptr @"ar.start"
+                store ptr null, ptr @"ar.blocks"
+                %ar.top = call ptr @llvm.frameaddress.p0(i32 0)
+                %ar.far = getelementptr i8, ptr %ar.top, i64 -|\depth|
+                store ptr %ar.far, ptr @"ar.deepest"
                 |value||call_|
-                store ptr %before, ptr @"ar.start"
-                store ptr %deepest, ptr @"ar.deepest"
+                call void @"ar.over"(ptr %ar.before, ptr %ar.deeper, ptr %ar.others)
                 |fine|
-            stopped:
-                store ptr %before, ptr @"ar.start"
-                store ptr %deepest, ptr @"ar.deepest"
+            ar.stopped:
+                call void @"ar.over"(ptr %ar.before, ptr %ar.deeper, ptr %ar.others)
                 |zero|
             }
         }
+    ]
+
+    ; ...as C sees it
+    signature: method [found][
+        types: []
+        loop found\types 'one [
+            switch blockType? one -> types: types ++ @[\numbers one :i64]
+                              -> 'types ++ one
+        ]
+        returns: (blockType? found\result)? -> :pointer -> found\result
+        @[returns types false]
+    ]
+
+    ; [:floating] -> [:f64]
+    numbers: method [t][
+        (t = blockReal)? -> [:f64] -> [:i64]
+    ]
+
+    ; & as Arturo does: if there are any blocks in there, they need some help
+    callable: method [found native name_][
+        inner: get native name_
+        types: found\types ++ @[found\result]
+        unless some? types 'one -> blockType? one -> return var 'inner
+
+        names: []
+        given: []
+        loop.with:'i found\types 'one [
+            param: to :word ~"a|i|"
+            'names ++ param
+            'given ++ param
+            if blockType? one -> given: given ++ @[to :word "size" param]
+        ]
+        unless blockType? found\result ->
+            return function.import: [inner given] names [ call 'inner @given ]
+
+        ; (what we get is ours to free - once Arturo has its own)
+        howMany: get native "ar.size"
+        release: get native "ar.release"
+        t: first \numbers found\result
+        function.import: [inner given howMany release t] names [
+            numbers: call 'inner @given
+            many: call 'howMany []
+            result: (zero? many)? -> [] -> to @[many t] numbers
+            call 'release @[numbers]
+            result
+        ]
     ]
 
     ; how far down the stack they can go
@@ -126,29 +213,37 @@ export module [
         ;; }
         level: (attr 'level) ?? 2
         arState\functions: #[]
-        arState\problems: []
+        arState\problems: new blockProblems
+        blockKinds: #[]
         arState\calls: []
 
         written: arCompile \always ++ code
         irLine written \stopping
+        irLine written blockRuntime
         loop arState\functions [name_ found] ->
             irLine written \outer name_ found
 
         problems: map arState\problems 'one -> replace one "arPower: `*`" "`^`"
 
         ; (what's inside, stays inside)
-        loop keys arState\functions 'name_ [
+        loop arState\functions [name_ found][
             inner: get written\functions arInner name_
             inner\linkage: "internal"
+            set written\signatures name_ \signature found
         ]
 
         made: program written!
         discard made\optimizeWith level
         native: made\runWith #[
             "ar.wrong": callback [why :i64] :nothing function.import:[problems] [why][
-                throw.as: arithmeticError get problems why
+                problem: get problems why
+                kind: arithmeticError
+                if contains? problem blockNowhere -> kind: indexError
+                throw.as: kind problem
             ]
         ]
-        remove.key native "arPower"
+        loop arState\functions [name_ found] ->
+            set native name_ \callable found native name_
+        remove.key remove.key remove.key native "arPower" "ar.size" "ar.release"
     ]
 ]
