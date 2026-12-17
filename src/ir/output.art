@@ -1,0 +1,34 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/ir/output.art
+;===============================================
+
+; From text to something that runs - with `clang`: the one
+; thing in here that has to be installed (macOS: it's there)
+
+; write it to a file
+irSave: function [p file :string][
+    code: irCode p
+    write code file
+]
+
+; make an executable out of it - along with any other files it needs
+; (more IR, C...): what went wrong - or an empty string, if nothing did
+;   irBuild p "demo" ["runtime.c"]
+irBuild: function [p output :string others :block][
+    source: output ++ ".ll"
+    irSave p source
+    if exists? output -> delete output
+    files: join.with:" " map (@[source] ++ others) 'file -> "'" ++ file ++ "'"
+    said: execute "clang -O2 -Wno-override-module " ++ files ++ " -o '" ++ output ++ "' 2>&1"
+    delete source
+    if exists? output -> return ""
+    if empty? strip said -> return "clang didn't make anything"
+    said
+]

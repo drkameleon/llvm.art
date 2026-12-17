@@ -1,0 +1,29 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/ir/entry.art
+;===============================================
+
+; LLVM IR, as text: any of it - & without LLVM
+;
+;   types.art           :i32, [4 :f64], [x :i32 y :i32]...
+;   values.art          numbers & constants
+;   program.art         a program: types, variables & functions
+;   functions.art       a function: blocks & what goes in them
+;   instructions.art    ...one by one
+;   output.art          files & executables
+;
+; (functions, blocks & dictionaries - nothing else: so that
+; a compiler written in Arturo can compile this one, too)
+
+import relative "types.art"!
+import relative "values.art"!
+import relative "program.art"!
+import relative "functions.art"!
+import relative "instructions.art"!
+import relative "output.art"!
