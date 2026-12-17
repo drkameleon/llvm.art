@@ -26,6 +26,7 @@ arState: #[
     functions: #[]      ; all of them: name => #[names types result]
     calls: []           ; who calls whom: caller, called, caller, called...
     inferring: false    ; still looking for the types? Then, some may be unknown
+    learned: false      ; ...& did we find anything new, that's not what a function returns?
     checked: true       ; should an integer that got too big be an error?
     tokens: []          ; what we're reading
     at: 0               ; ...& where we are

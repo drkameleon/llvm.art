@@ -31,6 +31,7 @@
 ;
 ;   arUntyped name              the type of a parameter without any
 ;   arOtherType t               :string -> ... (null: no idea)
+;   arOtherTypeName t           ...& how it's written (null: no idea)
 ;   arOtherStatement token      print, x\y: ... (false: it's not one of ours)
 ;   arOtherTerm token           a value we don't know
 ;   arOtherWord word            ...or a word

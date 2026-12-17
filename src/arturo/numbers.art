@@ -23,6 +23,8 @@ arTypeName: function [t][
     if t = :f64 -> return ":floating"
     if t = :logical -> return ":logical"
     if t = :nothing -> return ":nothing"
+    other: arOtherTypeName t
+    unless null? other -> return other
     ":" ++ irType t
 ]
 

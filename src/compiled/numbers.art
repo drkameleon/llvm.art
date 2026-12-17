@@ -46,6 +46,7 @@ arUntyped: function [name_][
     arFail "what type is `" ++ name_ ++ "`? e.g. [" ++ name_ ++ " :integer]"
 ]
 arOtherType: function [t][ null ]
+arOtherTypeName: function [t][ null ]
 arOtherTerm: function [token][
     if in? type token [:string :char] -> arFail "there's no text in there - just numbers"
     if (type token) = :block -> arFail "there are no blocks in there - just numbers"
