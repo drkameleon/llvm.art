@@ -17,12 +17,12 @@ arParameters: function [params][
     types: []
     loop params 'one [
         if in? type one [:word :literal] [
-            if (size names) > size types -> arFail "what type is `" ++ (last names) ++ "`? e.g. [" ++ (last names) ++ " :integer]"
+            if (size names) > size types -> 'types ++ arUntyped last names
             'names ++ to :string one
         ]
         if (type one) = :type -> 'types ++ arTypeFor one
     ]
-    if (size names) > size types -> arFail "what type is `" ++ (last names) ++ "`? e.g. [" ++ (last names) ++ " :integer]"
+    if (size names) > size types -> 'types ++ arUntyped last names
     @[names types]
 ]
 
@@ -71,7 +71,7 @@ arFunction: function [name_ body f][
         irStore f v p
         set arState\variables one p
     ]
-    ignored: arOtherStart name_
+    ignored: arStart name_
     last_: arBlock body
 
     if arState\dead [
@@ -83,7 +83,7 @@ arFunction: function [name_ body f][
         switch or? (empty? arState\returned) (first arState\returned) = :nothing [
             ignored: arGiveBack null
         ][
-            arStop "it ended, without giving anything back"
+            arEnded
         ]
         return null
     ]
@@ -125,15 +125,19 @@ arInfer: function [definitions][
     ]
     arState\inferring: true
     learning: true
-    while [learning][
+    rounds: 0
+    while [and? learning rounds < 5 + size definitions][
         learning: false
+        rounds: rounds + 1
         arProgram definitions
+        arOutside
         loop definitions 'one [
             found: get arState\functions one\0
-            if null? found\result [
-                ignored: arFunction one\0 one\2 get arState\program\functions arInner one\0
-                unless empty? arState\returned [
-                    found\result: first arState\returned
+            ignored: arFunction one\0 one\2 get arState\program\functions arInner one\0
+            unless empty? arState\returned [
+                result: arResult arState\returned
+                unless result = found\result [
+                    found\result: result
                     set arState\functions one\0 found
                     learning: true
                 ]
@@ -177,6 +181,8 @@ arCompile: function [code][
     definitions: arDefinitions code
     arInfer definitions
     arProgram definitions
+    arState\calls: []
+    arOutside
     loop definitions 'one ->
         ignored: arFunction one\0 one\2 get arState\program\functions arInner one\0
     arState\program

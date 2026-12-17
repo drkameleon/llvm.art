@@ -28,7 +28,7 @@ arPower: function [a b][ arCall (arInner "arPower") @[a b] ]
 
 ; (with a function that calls itself forever, the machine would just
 ; crash: so, let's see if we've gone too far already)
-arOtherStart: function [name_][
+arStart: function [name_][
     if or? arState\inferring not? arRecursive? name_ -> return null
     f: arState\f
     here: irRaw f :pointer "call ptr @llvm.frameaddress.p0(i32 0)"
@@ -37,6 +37,14 @@ arOtherStart: function [name_][
     null
 ]
 
+arNewVariable: function [word t][ arVariable t ]
+arResult: function [types][ first types ]
+arEnded: function [][ arStop "it ended, without giving anything back" ]
+arOutside: function [][]
+
+arUntyped: function [name_][
+    arFail "what type is `" ++ name_ ++ "`? e.g. [" ++ name_ ++ " :integer]"
+]
 arOtherType: function [t][ null ]
 arOtherTerm: function [token][
     if in? type token [:string :char] -> arFail "there's no text in there - just numbers"
@@ -48,8 +56,12 @@ arOtherTo: function [t v][ null ]
 arOtherConversion: function [v t][ null ]
 arOtherOperator?: function [op][ false ]
 arOtherOperation: function [op a b][ null ]
-arOtherStatement: function [word][
-    if in? word ["print" "prints"] -> arFail "it can't `" ++ word ++ "` anything: give it back, & do it from here"
+arOtherStatement: function [token][
+    if (type token) = :word [
+        if in? to :string token ["print" "prints"] ->
+            arFail "it can't `" ++ (to :string token) ++ "` anything: give it back, & do it from here"
+    ]
+    if in? type token [:pathlabel :pathliteral] -> arFail "there's nothing in there with other things in it - just numbers"
     false
 ]
 arOtherLoop: function [v position][ false ]

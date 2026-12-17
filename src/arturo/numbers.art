@@ -81,6 +81,13 @@ arConvert: function [v t][
     arFail "there should be a " ++ (arTypeName t) ++ " value there, not " ++ arTypeName v\1
 ]
 
+; if it's not a number, whoever's using us may know how to make it one
+arNumber: function [v][
+    if null? v\1 -> return v
+    if in? v\1 [:i64 :f64 :logical] -> return v
+    arConvert v :i64
+]
+
 ; for anything that should really be of that type, & not just close
 arExpect: function [v t what][
     if v\1 = t -> return v

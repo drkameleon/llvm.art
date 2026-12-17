@@ -33,8 +33,10 @@ arAssign: function [word v][
     if v\1 = :nothing -> arFail "`" ++ word ++ "`: there's no value for it"
     p: null
     if key? arState\variables word -> p: get arState\variables word
+
+    ; (somewhere to keep it)
     if null? p [
-        p: arVariable v\1
+        p: arNewVariable word v\1
         set arState\variables word p
     ]
     unless null? p -> irStore arState\f (arExpect v p\2 "`" ++ word ++ "`") p
@@ -43,6 +45,7 @@ arAssign: function [word v][
 arStatement: function [][
     token: arTake
     kind: type token
+    if arOtherStatement token -> return null
 
     ; x: ...
     if kind = :label [
@@ -81,7 +84,6 @@ arStatement: function [][
                 return null
             ]
         ]
-        if arOtherStatement word -> return null
     ]
 
     ; (condition)? -> this -> that: here, they don't have to give a value

@@ -22,17 +22,26 @@
 ;
 ;   arFail message              it can't be done
 ;   arInner name                what a function is called, in the IR
+;   arNewVariable word t        where a variable goes (the usual: `arVariable t`)
+;   arResult types              what a function returns (the usual: the first one)
+;   arEnded                     ...& if it's over, without returning anything
+;   arOutside                   the code outside of all functions
+;   arStart name                a function has just started
 ;   arPower a b                 ^, for integers
-;   arOtherStart name          a function has just started
+;
+;   arUntyped name              the type of a parameter without any
 ;   arOtherType t               :string -> ... (null: no idea)
+;   arOtherStatement token      print, x\y: ... (false: it's not one of ours)
 ;   arOtherTerm token           a value we don't know
 ;   arOtherWord word            ...or a word
+;   arOtherLoop v position      loop [1 2 3] 'x [...]
 ;   arOtherTo t v               to :string ...
 ;   arOtherConversion v t       from one type to another
 ;   arOtherOperator? op         ++
 ;   arOtherOperation op a b     ...& what it does (null: the usual)
-;   arOtherStatement word       print... (false: it's not one)
-;   arOtherLoop v position      loop [1 2 3] 'x [...]
+;
+; & the program needs a function to call, when something goes wrong:
+; `ar.stop`, with the position of the message in `arState\problems`
 ;
 ; (functions, blocks & dictionaries - nothing else: so that
 ; a compiler written in Arturo can compile this one, too)

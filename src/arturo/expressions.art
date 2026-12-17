@@ -158,14 +158,16 @@ arCall: function [called given][
 arBuiltin: function [word v][
     if key? arNames word -> return arOperation (get arNames word) v\0 v\1
     f: arState\f
-    a: v\0
+    if word = "not?" -> return arNot arExpect v\0 :logical "`not?`: what it takes"
+    if word = "xor?" -> return irBinary f "xor" (arExpect v\0 :logical "`xor?`: what it takes") arExpect v\1 :logical "`xor?`: what it takes"
+
+    ; (from here on: only for numbers)
+    a: arNumber v\0
     if word = "inc" -> return arOperation "+" a irConst 1
     if word = "dec" -> return arOperation "-" a irConst 1
     if word = "zero?" -> return arOperation "=" a irConst 0
     if word = "positive?" -> return arOperation ">" a irConst 0
     if word = "negative?" -> return arOperation "<" a irConst 0
-    if word = "not?" -> return arNot arExpect a :logical "`not?`: what it takes"
-    if word = "xor?" -> return irBinary f "xor" (arExpect a :logical "`xor?`: what it takes") arExpect v\1 :logical "`xor?`: what it takes"
     if word = "neg" [
         if null? a\1 -> return a
         if a\1 = :f64 -> return irUnary f "fneg" a
