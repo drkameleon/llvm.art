@@ -75,6 +75,9 @@ irReturn f irConstAs [:i64 :i64] [1 2]
 triple_: callback [n :i64] :i64 function [n][ n * 3 ]
 ours: program p!
 native: ours\runWith #[ask: triple_]!
+check "another library: there isn't one" fails? llvmFailed "no library called nosuchthing" [
+    ours\runWith.from: "nosuchthing" #[ask: triple_]
+]
 check "ours: texts" "hello, |you|" = native\greeting
 check "ours: ...& the other way round (& C's functions)" 6 = native\length "arturo"
 check "ours: numbers without a sign" 255 = native\biggest

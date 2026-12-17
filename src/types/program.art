@@ -120,12 +120,17 @@ define :program [
 
     runWith: method [given :dictionary][
         ;; description: « same as `run`, with functions of ours that it may call: each one under the name it has in there, as a `callback`
+        ;; options: [
+        ;;      from: :string :literal :block « other libraries it needs, as with `foreign` (e.g. "sqlite3")
+        ;; ]
         ;; returns: :dictionary
         ;; example: {
         ;;      native: demo\runWith #[
         ;;          ask: callback [n :i64] :i64 function [n][ n * 3 ]
         ;;      ]!
         ;; }
+
+        libraries: (attr 'from) ?? []
 
         ; (a copy of it: the JIT keeps what it gets)
         copy_: \llvm\cloneModule \opened
@@ -139,6 +144,10 @@ define :program [
         generator: null
         \fine \llvm\orcCreateDynamicLibrarySearchGeneratorForProcess 'generator (\llvm\orcLLJITGetGlobalPrefix jit) null null
         \llvm\orcJITDylibAddGenerator main generator
+        unless block? libraries -> libraries: @[libraries]
+        loop libraries 'library ->
+            \llvm\orcJITDylibAddGenerator main \reached jit to :string library
+
         loop given [name address] ->
             \provide jit main name address
 
@@ -372,6 +381,23 @@ define :program [
 
         params: flatten.once map.with:'i types 'one -> @[to :word (empty? names\[i])? -> ~"a|i|" -> names\[i] one]
         foreign address params returns
+    ]
+
+    ; a library: somewhere to look for functions
+    ; ("sqlite3" -> libsqlite3.dylib, libsqlite3.so.0, sqlite3.dll...)
+    reached: method [jit library][
+        names: case sys\os [
+            'macos -> [~"lib|library|.dylib" ~"/opt/homebrew/lib/lib|library|.dylib" ~"/usr/local/lib/lib|library|.dylib"]
+            'windows -> [~"|library|.dll" ~"lib|library|.dll"]
+            any -> @[~"lib|library|.so"] ++ map 9..0 'version -> ~"lib|library|.so.|version|"
+        ]
+        loop @[library] ++ @names 'name [
+            generator: null
+            problem: \llvm\orcCreateDynamicLibrarySearchGeneratorForPath 'generator name (\llvm\orcLLJITGetGlobalPrefix jit) null null
+            if null? problem -> return generator
+            \llvm\disposeErrorMessage \llvm\getErrorMessage problem
+        ]
+        throw.as: llvmFailed ~"there's no library called |library|"
     ]
 
     ; a function of ours -> one the program can call
