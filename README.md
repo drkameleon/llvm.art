@@ -1,0 +1,189 @@
+<h1 align="center">
+    llvm.art
+</h1>
+
+<p align="center">
+     <i>LLVM for Arturo</i>
+     <br><br>
+     <img src="https://img.shields.io/github/license/drkameleon/llvm.art?style=for-the-badge">
+    <a href="https://github.com/arturo-lang/arturo" style="text-decoration: none; display: inline-block;"><img src="https://img.shields.io/badge/language-Arturo-6A156B.svg?style=for-the-badge" alt="Language"/></a>
+</p>
+
+---
+
+<!--ts-->
+
+* [What does this package do?](#what-does-this-package-do)
+* [How do I use it?](#how-do-i-use-it)
+   - [Writing IR](#writing-ir)
+   - [Types](#types)
+   - [Values](#values)
+   - [Instructions](#instructions)
+   - [When there's no word for it](#when-theres-no-word-for-it)
+   - [LLVM, as it is](#llvm-as-it-is)
+* [Examples](#examples)
+* [Testing](#testing)
+* [License](#license)
+
+<!--te-->
+
+---
+
+### What does this package do?
+
+Two things, for now:
+
+- it **writes LLVM IR** - any of it. LLVM itself isn't needed for that: it's just text
+- it gives you **LLVM's own C API** - all of it, for any version from 18 on - if you want to optimize that text, compile it or run it right away
+
+```arturo
+import 'llvm!
+
+p: irProgram "sample"
+
+f: irFunction p "area" :i64 [w :i64 h :i64]
+irReturn f irBinary f "mul" irParam f 'w irParam f 'h
+
+print irCode p
+```
+
+```llvm
+define i64 @"area"(i64 %"w", i64 %"h") {
+entry:
+  %t1 = mul i64 %"w", %"h"
+  ret i64 %t1
+}
+```
+
+### How do I use it?
+
+#### Writing IR
+
+A program has functions, a function has blocks, and instructions go at the end of the last block that was started:
+
+```arturo
+f: irFunction p "larger" :i64 [a :i64 b :i64]
+[a b]: @[irParam f 'a irParam f 'b]
+
+yes: irLabel f "yes"
+no: irLabel f "no"
+
+irBranch f irCompare f "sgt" a b yes no
+irAt f yes
+irReturn f a
+irAt f no
+irReturn f b
+```
+
+Once it's done, `irCode p` is its text, `irSave p "file.ll"` writes it to a file - and `irBuild p "name" []` makes an executable out of it, with `clang` (along with any other C or IR files, in the block). What it gives back is whatever went wrong: an empty string, if nothing did.
+
+Mistakes - two different types, a block without an end, a wrong argument - are found as soon as you make them.
+
+#### Types
+
+They are the ones you already know from `foreign` & `define`:
+
+| Type | In LLVM |
+|---|---|
+| `:i8` `:i16` `:i32` `:i64` (& `:u8`...) | `i8` `i16` `i32` `i64` |
+| `:f32` `:f64` | `float` `double` |
+| `:logical` `:pointer` `:nothing` | `i1` `ptr` `void` |
+| `[4 :i32]` | `[4 x i32]` |
+| `[x :i32 y :f64]` | `{ i32, double }` |
+| `irStruct p "point" [x :i32 y :f64]` | `%"point"` |
+| `irVector 4 :f32` | `<4 x float>` |
+| `irInteger 128` | `i128` |
+| `"x86_fp80"` | whatever you've written |
+
+#### Values
+
+- `irConst 42`, `irConst 1.5`, `irConst true`, `irConst null`
+- `irConstAs :u8 65`, `irConstAs [3 :f32] [1 2.5 4]` - or `irConstAs [100 :i32] null`, for all zeros
+- `irText p "hello"`, `irGlobal p "counter" :i64 0`, `irFixed p "limit" :i64 100`, `irExternal p "environ" :pointer`
+- `irParam f 'name`, `irAddress p "function"`
+
+#### Instructions
+
+| What | Words |
+|---|---|
+| numbers | `irBinary` `irUnary` `irCompare` `irCast` `irSelect` |
+| memory | `irVariable` `irAllocate` `irLoad` `irStore` `irField` `irItem` `irOffset` `irPointing` |
+| inside a value | `irExtract` `irInsert` `irShuffle` |
+| calls | `irDeclare` `irCall` `irCallPointer` `irVariadic` |
+| blocks | `irLabel` `irAt` `irJump` `irBranch` `irSwitch` `irPhi` `irFrom` `irReturn` `irUnreachable` |
+| exceptions | `irInvoke` `irLanding` `irResume` |
+| threads | `irAtomic` `irExchange` `irFence` |
+
+The operation goes by the name it has in LLVM - along with its flags, if any: `irBinary f "add nsw" a b`, `irCompare f "slt" a b`, `irCast f "sext" v :i64`.
+
+#### When there's no word for it
+
+Anything else LLVM has, can be written as it is:
+
+```arturo
+v: irRaw f :i64 "call i64 asm \"rdtsc\", \"=A\"()"
+irLine p "@answer = thread_local global i32 42"
+f\attributes: "nounwind alwaysinline"
+f\linkage: "internal"
+```
+
+#### LLVM, as it is
+
+Only for those who ask for it - and here, libLLVM has to be installed (if it's not, the error will tell you how):
+
+```arturo
+import "llvm/native"!
+
+print [llvm\major llvm\minor]
+
+context: llvm\contextCreate
+module_: llvm\moduleCreateWithNameInContext "demo" context
+```
+
+Every function in LLVM's C headers is there, under the same name - without the `LLVM`, and in camelCase. And so are its constants: `LLVMIntSLT`, of `LLVMIntPredicate`, is `llvm\intPredicate\slt`.
+
+- an argument LLVM writes to, is a quoted one: `llvm\parseIRInContext context buffer 'module_ 'message`
+- a text you have to dispose of, is a `:pointer`: get it with `to :string`, and then `llvm\disposeMessage` it
+- a function that's not in the version you have, is an error - but only when you call it
+
+### Examples
+
+- [hello.art](examples/hello.art): an executable, from scratch
+- [language.art](examples/language.art): a small language - from its code to machine code, in a few lines
+
+### Testing
+
+```
+arturo tests/install.art            # this very folder, as a package
+arturo tests/check.art              # IR
+arturo tests/instructions.art       # all of LLVM's instructions, checked by LLVM
+arturo tests/native.art             # optimized, compiled & called
+arturo tests/examples.art
+arturo tests/missing.art            # (where there's no LLVM)
+```
+
+`src/native/bindings.art` & `src/native/constants.art` are written by `tools/bindings.art`, from LLVM's own headers.
+
+### License
+
+MIT License
+
+Copyright (c) 2026 Yanis Zafirópulos
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
