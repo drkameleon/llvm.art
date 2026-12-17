@@ -1,0 +1,206 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/compiled/blocks/running.art
+;===============================================
+
+; While it's running: room for them, what's added & letting go of it all
+
+; the first two problems, always (see: `blockRuntime`)
+blockProblems: [
+    "there's not enough memory for it"
+    "a block it's been given isn't its own to change: start with a `new` one"
+]
+
+; (every program gets a new one of these, before anything else)
+blockProgram: function [][
+    p: arState\program
+    loop @[blockWhole blockReal blockEmpty] 't -> set p\types t [:pointer]
+    loop [
+        "ar.make"   :pointer [:i64]
+        "ar.from"   :pointer [:pointer :i64]
+        "ar.copy"   :pointer [:pointer :i64]
+        "ar.mine"   :nothing [:pointer]
+        "ar.push"   :nothing [:pointer :i64]
+        "ar.extend" :nothing [:pointer :pointer]
+    ] [name_ t params] -> set p\signatures name_ @[t params false]
+
+    root: irNote p "!{!\"ar\"}"
+    header: irNote p "!{!\"ar.header\", " ++ root ++ ", i64 0}"
+    number: irNote p "!{!\"ar.number\", " ++ root ++ ", i64 0}"
+    blockTags\header: irNote p "!{" ++ header ++ ", " ++ header ++ ", i64 0}"
+    blockTags\number: irNote p "!{" ++ number ++ ", " ++ number ++ ", i64 0}"
+]
+
+; (0 & 1: see `blockProblems`)
+blockRuntime: {
+    @"ar.nothing" = internal constant { i64, i64, ptr, ptr } { i64 0, i64 -1, ptr null, ptr null }
+    @"ar.blocks" = internal global ptr null
+    @"ar.given" = internal global i64 0
+    declare ptr @malloc(i64)
+    declare ptr @calloc(i64, i64)
+    declare ptr @realloc(ptr, i64)
+    declare void @free(ptr)
+    declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)
+
+    define internal ptr @"ar.make"(i64 %many) {
+        %none = icmp slt i64 %many, 1
+        %room = select i1 %none, i64 1, i64 %many
+        %header = call ptr @malloc(i64 32)
+        %numbers = call ptr @calloc(i64 %room, i64 8)
+        %noHeader = icmp eq ptr %header, null
+        %noNumbers = icmp eq ptr %numbers, null
+        %failed = or i1 %noHeader, %noNumbers
+        br i1 %failed, label %stop, label %fine
+    stop:
+        call void @"ar.stop"(i64 0)
+        unreachable
+    fine:
+        %roomAt = getelementptr i64, ptr %header, i64 1
+        %numbersAt = getelementptr i64, ptr %header, i64 2
+        %nextAt = getelementptr i64, ptr %header, i64 3
+        %next = load ptr, ptr @"ar.blocks"
+        store i64 0, ptr %header
+        store i64 %room, ptr %roomAt
+        store ptr %numbers, ptr %numbersAt
+        store ptr %next, ptr %nextAt
+        store ptr %header, ptr @"ar.blocks"
+        ret ptr %header
+    }
+
+    define internal ptr @"ar.from"(ptr %from, i64 %many) {
+        %header = call ptr @"ar.make"(i64 %many)
+        %numbersAt = getelementptr i64, ptr %header, i64 2
+        %numbers = load ptr, ptr %numbersAt
+        %bytes = mul i64 %many, 8
+        call void @llvm.memcpy.p0.p0.i64(ptr %numbers, ptr %from, i64 %bytes, i1 false)
+        store i64 %many, ptr %header
+        ret ptr %header
+    }
+
+    define internal ptr @"ar.copy"(ptr %old, i64 %more) {
+        %many = load i64, ptr %old
+        %room = add i64 %many, %more
+        %header = call ptr @"ar.make"(i64 %room)
+        call void @"ar.extend"(ptr %header, ptr %old)
+        ret ptr %header
+    }
+
+    define internal void @"ar.mine"(ptr %header) {
+        %roomAt = getelementptr i64, ptr %header, i64 1
+        %room = load i64, ptr %roomAt
+        %given = icmp slt i64 %room, 0
+        br i1 %given, label %stop, label %fine
+    stop:
+        call void @"ar.stop"(i64 1)
+        unreachable
+    fine:
+        ret void
+    }
+
+    define internal void @"ar.fit"(ptr %header, i64 %many) {
+        %roomAt = getelementptr i64, ptr %header, i64 1
+        %room = load i64, ptr %roomAt
+        %fits = icmp sle i64 %many, %room
+        br i1 %fits, label %fine, label %grow
+    grow:
+        %twice = mul i64 %room, 2
+        %enough = icmp sge i64 %twice, %many
+        %wanted = select i1 %enough, i64 %twice, i64 %many
+        %bytes = mul i64 %wanted, 8
+        %numbersAt = getelementptr i64, ptr %header, i64 2
+        %numbers = load ptr, ptr %numbersAt
+        %moved = call ptr @realloc(ptr %numbers, i64 %bytes)
+        %failed = icmp eq ptr %moved, null
+        br i1 %failed, label %stop, label %done
+    stop:
+        call void @"ar.stop"(i64 0)
+        unreachable
+    done:
+        store ptr %moved, ptr %numbersAt
+        store i64 %wanted, ptr %roomAt
+        br label %fine
+    fine:
+        ret void
+    }
+
+    define internal void @"ar.push"(ptr %header, i64 %number) {
+        %many = load i64, ptr %header
+        %after = add i64 %many, 1
+        call void @"ar.fit"(ptr %header, i64 %after)
+        %numbersAt = getelementptr i64, ptr %header, i64 2
+        %numbers = load ptr, ptr %numbersAt
+        %at = getelementptr i64, ptr %numbers, i64 %many
+        store i64 %number, ptr %at
+        store i64 %after, ptr %header
+        ret void
+    }
+
+    define internal void @"ar.extend"(ptr %header, ptr %other) {
+        %many = load i64, ptr %header
+        %more = load i64, ptr %other
+        %after = add i64 %many, %more
+        call void @"ar.fit"(ptr %header, i64 %after)
+        %numbersAt = getelementptr i64, ptr %header, i64 2
+        %numbers = load ptr, ptr %numbersAt
+        %othersAt = getelementptr i64, ptr %other, i64 2
+        %others = load ptr, ptr %othersAt
+        %at = getelementptr i64, ptr %numbers, i64 %many
+        %bytes = mul i64 %more, 8
+        call void @llvm.memcpy.p0.p0.i64(ptr %at, ptr %others, i64 %bytes, i1 false)
+        store i64 %after, ptr %header
+        ret void
+    }
+
+    ; all of them, when it's over
+    define internal void @"ar.free"(ptr %first) {
+        br label %again
+    again:
+        %header = phi ptr [ %first, %0 ], [ %next, %inside ]
+        %over = icmp eq ptr %header, null
+        br i1 %over, label %after, label %inside
+    inside:
+        %numbersAt = getelementptr i64, ptr %header, i64 2
+        %numbers = load ptr, ptr %numbersAt
+        %nextAt = getelementptr i64, ptr %header, i64 3
+        %next = load ptr, ptr %nextAt
+        call void @free(ptr %numbers)
+        call void @free(ptr %header)
+        br label %again
+    after:
+        ret void
+    }
+
+    ; ...except for the one Arturo gets: its numbers - then: how many
+    ; they are, & (once it's done with them) let go of them
+    define internal ptr @"ar.give"(ptr %header) {
+        %roomAt = getelementptr i64, ptr %header, i64 1
+        %room = load i64, ptr %roomAt
+        %given = icmp slt i64 %room, 0
+        br i1 %given, label %copy, label %ours
+    copy:
+        %another = call ptr @"ar.copy"(ptr %header, i64 0)
+        br label %ours
+    ours:
+        %it = phi ptr [ %header, %0 ], [ %another, %copy ]
+        %many = load i64, ptr %it
+        store i64 %many, ptr @"ar.given"
+        %numbersAt = getelementptr i64, ptr %it, i64 2
+        %numbers = load ptr, ptr %numbersAt
+        store ptr null, ptr %numbersAt
+        ret ptr %numbers
+    }
+    define i64 @"ar.size"() {
+        %many = load i64, ptr @"ar.given"
+        ret i64 %many
+    }
+    define void @"ar.release"(ptr %numbers) {
+        call void @free(ptr %numbers)
+        ret void
+    }
+}

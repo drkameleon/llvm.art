@@ -1,0 +1,79 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/compiled/blocks/types.art
+;===============================================
+
+; What kind of block it is - & what goes in there
+
+blockWhole: "%\"ar.integers\""
+blockReal:  "%\"ar.floatings\""
+blockEmpty: "%\"ar.empty\""         ; `[]`: we don't know what goes in there, yet
+
+; what goes in the blocks we've seen: "function/variable" => its type
+blockKinds: #[]
+
+blockType?: function [t][
+    in? t @[blockWhole blockReal blockEmpty]
+]
+
+; what's in there (null: we don't know)
+blockItem: function [t][
+    if t = blockWhole -> return :i64
+    if t = blockReal -> return :f64
+    null
+]
+
+; ...& the other way around
+blockOf: function [t][
+    if null? t -> return null
+    if t = :i64 -> return blockWhole
+    if t = :f64 -> return blockReal
+    arFail "a block only takes numbers: either :integer or :floating - not " ++ arTypeName t
+]
+
+blockTypeName: function [t][
+    if t = blockWhole -> return "[:integer]"
+    if t = blockReal -> return "[:floating]"
+    if t = blockEmpty -> return "[]"
+    null
+]
+
+; [xs [:floating]]
+blockParameter: function [t][
+    if t = :block -> arFail "a block of what? e.g. [xs [:floating]]"
+    if (type t) = :block [
+        if and? -> 1 = size t
+                -> (type first t) = :type -> return blockOf arTypeFor first t
+    ]
+    null
+]
+
+; what all these functions return: `[]` doesn't tell us much
+blockResult: function [types][
+    loop types 't -> unless t = blockEmpty -> return t
+    first types
+]
+
+; a new variable
+blockVariable: function [word t][
+    unless blockType? t -> return arVariable t
+    spot: arState\name ++ "/" ++ word
+    switch t = blockEmpty [
+        t: blockWhole
+        switch key? blockKinds spot -> t: get blockKinds spot
+                                    -> if arState\inferring -> return null
+    ][
+        unless key? blockKinds spot -> arState\learned: true
+        set blockKinds spot t
+    ]
+    p: arVariable t
+    ; (nothing in there yet? Then, it's empty)
+    'arState\f\variables ++ "  store ptr @\"ar.nothing\", ptr " ++ p\0
+    p
+]

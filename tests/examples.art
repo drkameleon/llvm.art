@@ -11,6 +11,7 @@ expected: #[
     "fib.art": ""
     "brainfuck.art": "Hello World!"
     "mandelbrot.art": "ms"
+    "primes.art": "ms"
     "language.art": "=> 28.0"
 ]
 

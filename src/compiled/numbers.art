@@ -9,8 +9,10 @@
 ; @file src/compiled/numbers.art
 ;===============================================
 
-; What `src/arturo` asks us (see: its entry.art). Numbers are all
-; we have: so, it's mostly a no
+; What `src/arturo` asks us (see: its entry.art). Numbers - & blocks
+; of them - are all we have: so, it's mostly a no
+
+import relative "blocks/entry.art"!
 
 compiledFailed: to :errorKind "Can't Compile"
 
@@ -37,31 +39,39 @@ arStart: function [name_][
     null
 ]
 
-arNewVariable: function [word t][ arVariable t ]
-arResult: function [types][ first types ]
+arNewVariable: function [word t][ blockVariable word t ]
+arResult: function [types][ blockResult types ]
 arEnded: function [][ arStop "it ended, without giving anything back" ]
-arOutside: function [][]
+arOutside: function [][ blockProgram ]
 
 arUntyped: function [name_][
     arFail "what type is `" ++ name_ ++ "`? e.g. [" ++ name_ ++ " :integer]"
 ]
-arOtherType: function [t][ null ]
+arOtherType: function [t][ blockParameter t ]
+arOtherTypeName: function [t][ blockTypeName t ]
 arOtherTerm: function [token][
     if in? type token [:string :char] -> arFail "there's no text in there - just numbers"
-    if (type token) = :block -> arFail "there are no blocks in there - just numbers"
+    blockTerm token
+]
+arOtherWord: function [word][ blockWord word ]
+arOtherTo: function [t v][ null ]
+arOtherConversion: function [v t][
+    ; (`[]`: now we know of what)
+    if and? (v\1 = blockEmpty) blockType? t -> return blockValue (blockHeader v) t
     null
 ]
-arOtherWord: function [word][ null ]
-arOtherTo: function [t v][ null ]
-arOtherConversion: function [v t][ null ]
-arOtherOperator?: function [op][ false ]
-arOtherOperation: function [op a b][ null ]
+arOtherOperator?: function [op][ op = "++" ]
+arOtherOperation: function [op a b][
+    if op = "++" -> return blockJoin a b
+    if or? (blockType? a\1) blockType? b\1 ->
+        arFail "`" ++ op ++ "` doesn't work with " ++ (arTypeName a\1) ++ " & " ++ (arTypeName b\1) ++ ": only one by one (see: `map`, `fold`)"
+    null
+]
 arOtherStatement: function [token][
     if (type token) = :word [
         if in? to :string token ["print" "prints"] ->
             arFail "it can't `" ++ (to :string token) ++ "` anything: give it back, & do it from here"
     ]
-    if in? type token [:pathlabel :pathliteral] -> arFail "there's nothing in there with other things in it - just numbers"
-    false
+    blockStatement token
 ]
-arOtherLoop: function [v position][ false ]
+arOtherLoop: function [v position][ blockLoop v position ]

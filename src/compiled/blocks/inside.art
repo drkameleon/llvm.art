@@ -1,0 +1,82 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/compiled/blocks/inside.art
+;===============================================
+
+; What's in a block: how many, where & each one of them
+
+; nobody writes to a header & to a number at once: LLVM should know that
+blockTags: #[header: "" number: ""]
+
+blockNowhere: "there's nothing at that position"
+
+blockHeader: function [v][
+    if null? v\1 -> return @["poison" :pointer]
+    unless blockType? v\1 -> arFail "there should be a block there, not " ++ arTypeName v\1
+    irExtract arState\f v 0
+]
+
+; a header -> a value
+blockValue: function [header t][
+    if null? t -> return arUnknown
+    irInsert arState\f @["poison" t] header 0
+]
+
+blockSize: function [header][
+    irRaw arState\f :i64 "load i64, ptr " ++ header\0 ++ ", !tbaa " ++ blockTags\header
+]
+
+blockResize: function [header count][
+    irEmit arState\f "store " ++ (irTyped count) ++ ", ptr " ++ header\0 ++ ", !tbaa " ++ blockTags\header
+]
+
+; where its numbers are
+blockNumbers: function [header][
+    p: irRaw arState\f :pointer "getelementptr i8, ptr " ++ header\0 ++ ", i64 16"
+    irRaw arState\f :pointer "load ptr, ptr " ++ p\0 ++ ", !tbaa " ++ blockTags\header
+]
+
+blockRead: function [numbers i t][
+    if null? t -> return arUnknown
+    p: irOffset arState\f (irPointing numbers t) i
+    irRaw arState\f t "load " ++ (irType t) ++ ", ptr " ++ p\0 ++ ", !tbaa " ++ blockTags\number
+]
+
+blockWrite: function [numbers i v][
+    if null? v\1 -> return null
+    p: irOffset arState\f (irPointing numbers v\1) i
+    irEmit arState\f "store " ++ (irTyped v) ++ ", ptr " ++ p\0 ++ ", !tbaa " ++ blockTags\number
+    null
+]
+
+blockCheck: function [header i][
+    arStopIf (irCompare arState\f "uge" i blockSize header) blockNowhere
+]
+
+blockGet: function [v i][
+    header: blockHeader v
+    blockCheck header i
+    blockRead (blockNumbers header) i blockItem v\1
+]
+
+blockSet: function [v i new_][
+    header: blockHeader v
+    ignored: irCall arState\f "ar.mine" @[header]
+    blockCheck header i
+    t: blockItem v\1
+    unless null? t -> new_: arExpect new_ t "what goes in the block"
+    blockWrite (blockNumbers header) i new_
+]
+
+; one that's been given to us as a number: the runtime doesn't care which kind
+blockBits: function [v][
+    if null? v\1 -> return @["poison" :i64]
+    if v\1 = :i64 -> return v
+    irCast arState\f "bitcast" v :i64
+]

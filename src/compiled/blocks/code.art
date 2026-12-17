@@ -1,0 +1,142 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/compiled/blocks/code.art
+;===============================================
+
+; Where they are, in the code: values, words & statements
+
+; a value we don't know: is it one of these?
+blockTerm: function [token][
+    kind: type token
+    if kind = :block -> return blockWritten token
+    if kind = :path -> return blockAt token
+    if and? -> kind = :symbol
+            -> (to :string token) = "@" [
+        if arNext? :block null -> return blockEvaluated arTake
+        ; @1..10
+        s: blockSource
+        header: blockMake s\count
+        numbers: blockNumbers header
+        w: blockWalk s
+        ignored: blockWrite numbers w\i w\v
+        blockWalkOn w
+        blockResize header s\count
+        return blockValue header blockOf s\t
+    ]
+    null
+]
+
+; ...or a word
+blockWord: function [word][
+    f: arState\f
+    if word = "size" -> return blockSize blockHeader arExpression
+    if word = "empty?" -> return irCompare f "eq" (blockSize blockHeader arExpression) irConst 0
+    if word = "first" -> return blockGet arExpression irConst 0
+    if word = "last" [
+        v: arExpression
+        ; (if it's empty: the last one is at -1 - so, nowhere)
+        return blockGet v irBinary f "sub" (blockSize blockHeader v) irConst 1
+    ]
+    if word = "get" [
+        v: arValues 2
+        return blockGet v\0 arExpect v\1 :i64 "`get`: which one"
+    ]
+    if word = "new" [
+        v: arExpression
+        unless or? (null? v\1) blockType? v\1 -> return v
+        return blockValue (irCall f "ar.copy" @[blockHeader v irConst 0]) v\1
+    ]
+    if word = "array" -> return blockFilled
+    if word = "map" -> return blockMap
+    if in? word ["select" "filter"] -> return blockSelect word
+    if word = "fold" -> return blockFold
+    if in? word ["sum" "product" "max" "min"] -> return blockAll word
+    null
+]
+
+; xs\0, xs\[i + 1]
+blockAt: function [token][
+    found: blockPath token
+    blockGet found\0 found\1
+]
+
+; -> [the block, the position]
+blockPath: function [token][
+    parts: to :block token
+    word: to :string first parts
+    if 2 <> size parts -> arFail "`" ++ word ++ "\\...\\...`: there are just numbers in there"
+    which: last parts
+    i: null
+    if (type which) = :integer -> i: irConst which
+    if (type which) = :block -> i: arExpect (arInside which) :i64 "`" ++ word ++ "\\[...]`: the position"
+    if null? i -> arFail "`" ++ word ++ "\\" ++ (to :string which) ++ "`: for what's in a variable, it's `" ++ word ++ "\\[" ++ (to :string which) ++ "]`"
+    @[arWord word i]
+]
+
+; something that changes a blockType? (false: it's not one of ours)
+blockStatement: function [token][
+    kind: type token
+
+    ; xs\[i]: v
+    if kind = :pathlabel [
+        v: arExpression
+        found: blockPath token
+        ignored: blockSet found\0 found\1 v
+        return true
+    ]
+    ; 'xs\0 + v
+    if kind = :pathliteral [
+        op: to :string arTake
+        unless arOperator? op -> arFail "what should we do with '" ++ (to :string first to :block token) ++ "\\...?"
+        blockChange token op arExpression
+        return true
+    ]
+    ; 'xs ++ v
+    if kind = :literal [
+        if arNext? :symbol "\\" -> arFail ~{`'|token|\[...]` can't be changed in place: it's `|token|\[i]: ...`}
+        unless arNext? :symbol "++" -> return false
+        arSkip
+        word: to :string token
+        v: arExpression
+        before: arWord word
+        t: before\1
+        ; (so, that's what goes in there)
+        if or? (null? t) t = blockEmpty [
+            t: v\1
+            unless or? (null? t) blockType? t -> t: blockOf t
+            arAssign word @["poison" t]
+            return true
+        ]
+        header: blockHeader before
+        ignored: irCall arState\f "ar.mine" @[header]
+        blockAppend header t v
+        return true
+    ]
+    if kind = :word [
+        word: to :string token
+        if word = "set" [
+            v: arValues 3
+            ignored: blockSet v\0 (arExpect v\1 :i64 "`set`: which one") v\2
+            return true
+        ]
+        if and? -> in? word ["inc" "dec"]
+                -> arNext? :pathliteral null [
+            op: "+"
+            if word = "dec" -> op: "-"
+            blockChange arTake op irConst 1
+            return true
+        ]
+    ]
+    false
+]
+
+blockChange: function [token op v][
+    found: blockPath token
+    ignored: blockSet found\0 found\1 arOperation op (blockGet found\0 found\1) v
+]

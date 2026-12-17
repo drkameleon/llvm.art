@@ -86,6 +86,10 @@ irReturn mine irConstAs :i32 0
 check "functions: written, after all" not? contains? irCode p "declare"
 check "functions: taken" fails? "already a function" [irFunction p "puts" :i32 []]
 
+check "metadata" "!0" = irNote p "!{!\"hello\"}"
+check "metadata: one more" "!1" = irNote p "!{!0}"
+check "metadata: ...in there" contains? irCode p "!0 = !{!\"hello\"}\n!1 = !{!0}"
+
 ;---------------------------
 ; Mistakes
 ;---------------------------

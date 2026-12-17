@@ -1,0 +1,93 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/compiled/blocks/making.art
+;===============================================
+
+; New blocks: written, evaluated, filled or joined
+
+; (empty, with room for that many)
+blockMake: function [room][
+    irCall arState\f "ar.make" @[room]
+]
+
+; [1 2 3]
+blockWritten: function [numbers][
+    if empty? numbers -> return blockValue (blockMake irConst 0) blockEmpty
+    t: type first numbers
+    loop numbers 'one [
+        unless in? type one [:integer :floating] ->
+            arFail "what's `" ++ (arWritten one) ++ "` for, in a block? It takes just numbers - for anything else: `@[...]`"
+        unless t = type one -> arFail "in a block, all numbers should be :integer - or all of them :floating"
+    ]
+    t: arTypeFor t
+    many: size numbers
+    p: irFixed arState\program (~"ar.block.|size arState\program\globals|") @[many t] numbers
+    blockValue (irCall arState\f "ar.from" @[@[p\0 :pointer] irConst many]) blockOf t
+]
+
+; @[a b c]
+blockEvaluated: function [tokens][
+    earlier: arEnter tokens
+    found: []
+    t: null
+    while [not? null? arPeek][
+        v: arExpression
+        if null? t -> t: v\1
+        'found ++ @[v]
+    ]
+    arLeave earlier
+    if empty? found -> return blockWritten []
+    header: blockMake irConst size found
+    numbers: blockNumbers header
+    kind: blockOf t
+    loop.with:'i found 'v ->
+        ignored: blockWrite numbers (irConst i) arExpect v t "what's in the block"
+    blockResize header irConst size found
+    blockValue header kind
+]
+
+; array.of: 10 0.0
+blockFilled: function [][
+    unless arNext? :attributelabel "of" -> arFail "`array` needs to know how many: e.g. `array.of: 10 0.0`"
+    arSkip
+    many: arExpect arExpression :i64 "`array`: how many"
+    v: arExpression
+    arStopIf (irCompare arState\f "slt" many irConst 0) "`array`: how many? It can't be negative"
+    header: blockMake many
+    numbers: blockNumbers header
+    w: blockWalk #[isRange: true start: irConst 0 step: irConst 1 count: many t: :i64]
+    ignored: blockWrite numbers w\i v
+    blockWalkOn w
+    blockResize header many
+    blockValue header blockOf v\1
+]
+
+; a ++ b: another one, with everything in it
+blockJoin: function [a b][
+    t: a\1
+    unless blockType? t [
+        t: b\1
+        unless blockType? t -> t: blockOf b\1
+    ]
+    if and? -> t = blockEmpty
+            -> not? null? b\1 [
+        t: b\1
+        unless blockType? t -> t: blockOf t
+    ]
+    if arState\inferring -> return @["poison" t]
+    a: arExpect a t "what's before `++`"
+    header: irCall arState\f "ar.copy" @[blockHeader a irConst 1]
+    blockAppend header t b
+    blockValue header t
+]
+
+blockAppend: function [header t v][
+    switch blockType? v\1 -> ignored: irCall arState\f "ar.extend" @[header blockHeader arExpect v t "what's being added"]
+                      -> ignored: irCall arState\f "ar.push" @[header blockBits arExpect v (blockItem t) "what's being added"]
+]

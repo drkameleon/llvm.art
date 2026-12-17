@@ -1,0 +1,34 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/compiled/blocks/entry.art
+;===============================================
+
+; Blocks of numbers: all of them :integer - or all of them :floating
+;
+; As in Arturo, a variable doesn't have the block itself, just where
+; it is: change it, & whoever else has it will see it. So, that's all
+; there is in a value - a pointer to its header:
+;
+;   [how many, room for how many (-1: not ours to change), where they are, the next header]
+;
+; Whatever we make, is freed when the function that Arturo called is over
+;
+;   types.art       what kind of block it is
+;   inside.art      what's in there
+;   making.art      new ones
+;   through.art     one by one: loop, map, select, fold, sum...
+;   code.art        ...& how all that is written
+;   running.art     what happens, while it's running
+
+import relative "types.art"!
+import relative "inside.art"!
+import relative "making.art"!
+import relative "through.art"!
+import relative "code.art"!
+import relative "running.art"!

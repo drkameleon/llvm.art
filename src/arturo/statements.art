@@ -227,7 +227,7 @@ arShadow: function [word v][
     earlier: @[key? arState\variables word null]
     if earlier\0 -> earlier: @[true get arState\variables word]
     p: arVariable v\1
-    irStore arState\f v p
+    unless null? p -> irStore arState\f v p
     set arState\variables word p
     earlier
 ]

@@ -12,6 +12,7 @@
 ; Functions: what they take, what they give back
 
 ; [n :integer x :floating] -> [["n" "x"] [:i64 :f64]]
+; (a type may be a block, too: e.g. [xs [:floating]])
 arParameters: function [params][
     names: []
     types: []
@@ -20,7 +21,7 @@ arParameters: function [params][
             if (size names) > size types -> 'types ++ arUntyped last names
             'names ++ to :string one
         ]
-        if (type one) = :type -> 'types ++ arTypeFor one
+        if in? type one [:type :block] -> 'types ++ arTypeFor one
     ]
     if (size names) > size types -> 'types ++ arUntyped last names
     @[names types]
@@ -131,6 +132,7 @@ arInfer: function [definitions][
         rounds: rounds + 1
         ; (the last round finds them all - see: `arRecursive?`)
         arState\calls: []
+        arState\learned: false
         arProgram definitions
         arOutside
         loop definitions 'one [
@@ -145,6 +147,7 @@ arInfer: function [definitions][
                 ]
             ]
         ]
+        if arState\learned -> learning: true
     ]
     arState\inferring: false
     loop definitions 'one [

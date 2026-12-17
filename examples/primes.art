@@ -1,0 +1,38 @@
+; All primes up to a million, with the oldest trick there is - & how
+; long it takes: the very same code, as it is & compiled
+;
+;   arturo examples/primes.art
+
+import "llvm/compiled"!
+
+code: [
+    primes: function [upto :integer][
+        ; 1: it may be a prime, 0: it's a multiple of another one
+        marks: array.of: upto + 1 1
+        i: 2
+        while [(i * i) =< upto][
+            if marks\[i] = 1 [
+                multiple: i * i
+                while [multiple =< upto][
+                    marks\[multiple]: 0
+                    multiple: multiple + i
+                ]
+            ]
+            i: i + 1
+        ]
+        select 2..upto 'n -> marks\[n] = 1
+    ]
+]
+
+do code
+native: compiled code!
+
+limit: 1000000
+found: []
+slow: benchmark.get [ found: primes limit ]
+fast: benchmark.get [ found: native\primes limit ]
+
+print ["primes up to" limit "=>" size found]
+print ["the last ones:" last.n: 5 found]
+print ["Arturo:  " slow]
+print ["compiled:" fast]

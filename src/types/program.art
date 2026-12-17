@@ -335,6 +335,13 @@ define :program [
         ]
     ]
 
+    ; [:f64]: a block of them, whatever its size
+    arrayOf?: method [t][
+        and? -> block? t
+             -> and? -> 1 = size t
+                     -> type? first t
+    ]
+
     ; a function that's been compiled -> one of ours
     callable: method [name f address][
         t: \llvm\globalGetValueType f
@@ -354,7 +361,7 @@ define :program [
         if key? signatures name [
             known: signatures\[name]
             if type? known\0 -> returns: known\0
-            types: map.with:'i known\1 'one -> (type? one)? -> one -> types\[i]
+            types: map.with:'i known\1 'one -> (or? type? one \arrayOf? one)? -> one -> types\[i]
         ]
 
         unless and? -> zero? \llvm\isFunctionVarArg t
