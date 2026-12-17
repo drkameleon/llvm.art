@@ -162,7 +162,7 @@ demo\write.for: "aarch64-linux-gnu" "square-arm.o"
 | Method | What it does |
 |---|---|
 | `optimize` `optimizeWith` | make it faster: up to some level (0 to 3), or with LLVM's own passes: `"mem2reg,instcombine"` |
-| `run` `runWith` | compile it & get its functions, ready to be called. What it calls itself can be anything in C's library - or functions of ours: `demo\runWith #[ask: callback [n :i64] :i64 function [n][ n * 3 ]]` |
+| `run` `runWith` | compile it & get its functions, ready to be called. What it calls itself can be anything in C's library - or functions of ours: `demo\runWith #[ask: callback [n :i64] :i64 function [n][ n * 3 ]]`. From another library? `demo\runWith.from: "sqlite3" #[]` |
 | `write` | to a file: IR, bitcode, assembly or an object file - for this machine, or for another one (`.for`) |
 | `build` | an executable (with the C compiler that's around, along with any other files: `.with`) |
 | `ir` `functions` | what's in there |
@@ -239,7 +239,7 @@ print native\fib 32             ; 2178309
 **The same result as always - or an error.** Never something else: e.g. the machine's integers have 64 bits & then start over; here, that's an error (Arturo would go on with a big number).
 
 - **values**: `:integer`, `:floating`, `:logical` & blocks of numbers (below). Parameters need a type; for everything else, it's found out
-- **functions** may call themselves & each other - but nothing from outside the block
+- **functions** may call themselves & each other - & what's outside, if they know about it (below)
 - **code**: `if` `unless` `switch` `(x)? -> a -> b` `while` `loop a..b` `loop xs` (& `.with`) `break` `continue` `return`, `x: ...`, `inc 'x`, `'x + 1`
 - **words**: the operators (& their names), `and? or? xor? not?`, `neg inc dec abs zero? positive? negative? even? odd?`, `floor ceil round sqrt exp ln sin cos tan` (& co.), `and or xor not shl shr`, `to :integer` `to :floating`, `pi` `epsilon`
 
@@ -268,6 +268,36 @@ print native\smooth [0.0 0.0 9.0 0.0 0.0] 1     ; 0.0 3.0 4.0 1.3333333333333333
 - **all at once**: `loop` `map` `select` `filter` `fold` (& `.seed`) `sum` `product` `max` `min` - `map` & co. take a range, too
 
 What you pass - & what you get - is a copy. So, it makes sense when there's some real work to do: for a plain `sum`, Arturo's own is faster.
+
+**Functions of C** are written as always, with `foreign` - so, the code is still plain Arturo. They take numbers & blocks of them (a copy) & are called directly, at full speed:
+
+```arturo
+native: compiled [
+    hypot: foreign 'hypot [x :f64 y :f64] :f64
+    far: function [x :floating y :floating][ 1 + hypot x y ]
+]!
+
+print native\far 3.0 4.0         ; 6.0
+```
+
+**Functions of Arturo** can do anything: here, we only have to say what each one takes & what it gives back. If there's an error, it stops everything - & you get it:
+
+```arturo
+report: function [done total][ print [done "of" total] ]
+
+native: compiled.with: [report [done :integer total :integer] :nothing] [
+    work: function [times :integer][
+        result: 0
+        loop 1..times 'i [
+            result: result + i ^ 2
+            if zero? i % 1000 -> report i times
+        ]
+        result
+    ]
+]!
+
+print native\work 3000          ; 1000 of 3000, 2000 of 3000, 3000 of 3000 & 9004500500
+```
 
 #### LLVM, as it is
 
