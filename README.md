@@ -20,6 +20,7 @@
    - [Values](#values)
    - [Instructions](#instructions)
    - [When there's no word for it](#when-theres-no-word-for-it)
+   - [Running it](#running-it)
    - [LLVM, as it is](#llvm-as-it-is)
 * [Examples](#examples)
 * [Testing](#testing)
@@ -31,10 +32,11 @@
 
 ### What does this package do?
 
-Two things, for now:
+Three things, one on top of the other:
 
 - it **writes LLVM IR** - any of it. LLVM itself isn't needed for that: it's just text
-- it gives you **LLVM's own C API** - all of it, for any version from 18 on - if you want to optimize that text, compile it or run it right away
+- it takes that text & **optimizes it, runs it right away** - as if it was any other Arturo function - or makes object files & executables out of it
+- it gives you **LLVM's own C API** - all of it, for any version from 18 on - for whatever else you may need
 
 ```arturo
 import 'llvm!
@@ -44,8 +46,12 @@ p: irProgram "sample"
 f: irFunction p "area" :i64 [w :i64 h :i64]
 irReturn f irBinary f "mul" irParam f 'w irParam f 'h
 
-print irCode p
+sample: program p!
+native: sample\run!
+print native\area 6 7           ; 42
 ```
+
+And this is what `irCode p` looks like:
 
 ```llvm
 define i64 @"area"(i64 %"w", i64 %"h") {
@@ -127,9 +133,40 @@ f\attributes: "nounwind alwaysinline"
 f\linkage: "internal"
 ```
 
+#### Running it
+
+From here on, libLLVM has to be installed (if it's not, the error will tell you how).
+
+A `program` is made from our own IR, from text, or from bitcode - and it's checked right away: if there's something wrong in there, you'll know what & where.
+
+```arturo
+demo: program {
+    define i64 @square(i64 %n) {
+        %r = mul i64 %n, %n
+        ret i64 %r
+    }
+}!
+
+demo\optimize                   ; or: demo\optimizeWith 3
+native: demo\run!
+print native\square 7           ; 49
+
+demo\write "square.o"           ; or: .ll .bc .s
+demo\write.for: "aarch64-linux-gnu" "square-arm.o"
+```
+
+| Method | What it does |
+|---|---|
+| `optimize` `optimizeWith` | make it faster: up to some level (0 to 3), or with LLVM's own passes: `"mem2reg,instcombine"` |
+| `run` `runWith` | compile it & get its functions, ready to be called. What it calls itself can be anything in C's library - or functions of ours: `demo\runWith #[ask: callback [n :i64] :i64 function [n][ n * 3 ]]` |
+| `write` | to a file: IR, bitcode, assembly or an object file - for this machine, or for another one (`.for`) |
+| `build` | an executable (with the C compiler that's around, along with any other files: `.with`) |
+| `ir` `functions` | what's in there |
+| `close` | let go of it |
+
 #### LLVM, as it is
 
-Only for those who ask for it - and here, libLLVM has to be installed (if it's not, the error will tell you how):
+Only for those who ask for it:
 
 ```arturo
 import "llvm/native"!
@@ -149,6 +186,7 @@ Every function in LLVM's C headers is there, under the same name - without the `
 ### Examples
 
 - [hello.art](examples/hello.art): an executable, from scratch
+- [fib.art](examples/fib.art): the same function, in Arturo & compiled - and how long each one takes
 - [language.art](examples/language.art): a small language - from its code to machine code, in a few lines
 
 ### Testing
@@ -157,7 +195,8 @@ Every function in LLVM's C headers is there, under the same name - without the `
 arturo tests/install.art            # this very folder, as a package
 arturo tests/check.art              # IR
 arturo tests/instructions.art       # all of LLVM's instructions, checked by LLVM
-arturo tests/native.art             # optimized, compiled & called
+arturo tests/native.art             # LLVM, as it is
+arturo tests/program.art            # programs: optimized, run & written
 arturo tests/examples.art
 arturo tests/missing.art            # (where there's no LLVM)
 ```
