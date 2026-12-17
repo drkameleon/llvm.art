@@ -8,6 +8,7 @@ folder: normalize relative "../examples"
 unless absolute? folder -> folder: ~"|path\current|/|folder|"
 expected: #[
     "hello.art": "=> ./hello"
+    "fib.art": ""
     "language.art": "=> 28.0"
 ]
 

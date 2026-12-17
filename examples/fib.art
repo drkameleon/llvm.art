@@ -1,0 +1,36 @@
+; The same function, twice: Arturo's - & one that's been compiled
+;
+;   arturo examples/fib.art
+
+import 'llvm!
+
+slow: function [n][
+    if n < 2 -> return n
+    (slow n - 1) + slow n - 2
+]
+
+demo: program {
+    define i64 @fib(i64 %n) {
+        %small = icmp slt i64 %n, 2
+        br i1 %small, label %done, label %more
+    more:
+        %a = sub i64 %n, 1
+        %x = call i64 @fib(i64 %a)
+        %b = sub i64 %n, 2
+        %y = call i64 @fib(i64 %b)
+        %r = add i64 %x, %y
+        ret i64 %r
+    done:
+        ret i64 %n
+    }
+}!
+demo\optimize
+fast: demo\run!
+
+loop [slow: 'slow compiled: 'compiled] [name which][
+    result: null
+    time: benchmark.get [
+        result: (which = 'slow)? -> slow 27 -> fast\fib 27
+    ]
+    print [pad.right to :string name 10 result time]
+]

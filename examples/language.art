@@ -1,4 +1,4 @@
-; A language of our own, in 60 lines: from its code to machine code - & then,
+; A language of our own, in 50 lines: from its code to machine code - & then,
 ; we just call it
 ;
 ;   arturo examples/language.art "x * x + 3 * (y - 1)" 4 5
@@ -6,7 +6,6 @@
 ; (numbers, x & y, + - * / and parentheses)
 
 import 'llvm!
-import "llvm/native"!
 
 [code x y]: (3 = size arg)? -> arg -> ["x * x + 3 * (y - 1)" "4" "5"]
 
@@ -56,38 +55,8 @@ print irCode p
 ; From IR to machine code
 ;---------------------------
 
-; (an error of LLVM's: null, if there's none)
-fine: function [problem][
-    unless null? problem -> panic to :string llvm\getErrorMessage problem
-]
+compiled: program p!
+compiled\optimize
+native: compiled\run!
 
-arch: (sys\cpu\arch = 'arm64)? -> "AArch64" -> "X86"
-loop ["TargetInfo" "Target" "TargetMC" "AsmPrinter"] 'part ->
-    call get llvm "initialize" ++ arch ++ part []
-
-; (since LLVM 21, it's the other way around)
-context: null
-shared: null
-switch llvm\major < 21 [
-    shared: llvm\orcCreateNewThreadSafeContext
-    context: llvm\orcThreadSafeContextGetContext shared
-][
-    context: llvm\contextCreate
-    shared: llvm\orcCreateNewThreadSafeContextFromLLVMContext context
-]
-
-ir: irCode p
-buffer: llvm\createMemoryBufferWithMemoryRangeCopy ir size ir "language"
-program_: null
-message: null
-unless zero? llvm\parseIRInContext context buffer 'program_ 'message -> panic to :string message
-
-jit: null
-fine llvm\orcCreateLLJIT 'jit null
-fine llvm\orcLLJITAddLLVMIRModule jit llvm\orcLLJITGetMainJITDylib jit llvm\orcCreateNewThreadSafeModule program_ shared
-
-address: null
-fine llvm\orcLLJITLookup jit 'address "run"
-run: foreign address [x :f64 y :f64] :f64
-
-print ~"=> |run to :floating x to :floating y|"
+print ~"=> |native\run to :floating x to :floating y|"
