@@ -14,7 +14,11 @@
 ;   types/
 ;     machine.art   who we're compiling for
 ;     program.art   a program: checked, optimized, run & written
-;   llvm.art        ...and what puts it all together
+;     routine.art   ...& a function in there, written bit by bit
+;     value.art     what's in it: with operators, like any number
+;   arturo/         from Arturo code to IR, for any compiler
+;   compiled/       ...& for plain functions, with numbers
+;   llvm.art        what puts it all together
 
 import relative "ir/entry.art"!
 
