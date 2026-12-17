@@ -148,6 +148,10 @@ define :program [
         loop libraries 'library ->
             \llvm\orcJITDylibAddGenerator main \reached jit to :string library
 
+        ; (Arturo lets go of a callback as soon as nobody has it:
+        ; so, we do - for as long as it may be called)
+        unless key? \llvm "kept" -> \llvm\kept: #[]
+        \llvm\kept\[to :string jit]: given
         loop given [name address] ->
             \provide jit main name address
 
@@ -214,7 +218,10 @@ define :program [
     close: method [][
         ;; description: « let go of it - & of whatever `run` has given us: it can't be called anymore (nothing happens, if it's closed already)
         unless \closed [
-            loop \jits 'jit -> \fine \llvm\orcDisposeLLJIT jit
+            loop \jits 'jit [
+                \llvm\kept: remove.key \llvm\kept to :string jit
+                \fine \llvm\orcDisposeLLJIT jit
+            ]
             unless null? \handle -> \llvm\disposeModule \handle
             \here\close
             \llvm\orcDisposeThreadSafeContext \shared
