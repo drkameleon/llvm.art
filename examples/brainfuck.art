@@ -1,0 +1,61 @@
+; A real compiler, in a page: from Brainfuck to machine code
+;
+;   arturo examples/brainfuck.art
+;   arturo examples/brainfuck.art something.bf
+
+import 'llvm!
+
+code: (empty? arg)? -> {
+    ++++++++[>++++[>++>+++>+++>+<<<<-]>+>+>->>+[<]<-]>>.>---.+++++++
+    ..+++.>>.<-.<.+++.------.--------.>>+.>++.
+} -> read first arg
+
+bf: program 'brainfuck!
+bf\uses 'putchar [:i32] :i32
+bf\uses 'getchar [] :i32
+
+f: bf\routine 'main [] :i32!
+
+; its memory: 30,000 cells, all of them zero - & where we are
+cells: f\room :u8 30000!
+i: f\variable :i64 0!
+f\repeat $[] -> i\is '< 30000 $[] [
+    cells\put i 0
+    i\become i + 1
+]
+here: f\variable :i64 0!
+
+; (many of the same, one after the other? Just one instruction)
+pieces: match code {/\++|-+|<+|>+|[.,\[\]]/}
+
+compile: function [][
+    while [not? empty? pieces][
+        piece: first pieces
+        times: size piece
+        remove 'pieces .index 0
+
+        case first piece [
+            '+' -> cells\put here (cells\at here) + times
+            '-' -> cells\put here (cells\at here) - times
+            '>' -> here\become here + times
+            '<' -> here\become here - times
+            '.' [
+                cell: cells\at here!
+                f\call 'putchar @[cell\as :i32]
+            ]
+            ',' [
+                typed: f\call 'getchar []!
+                cells\put here typed\as :u8
+            ]
+            '[' -> f\repeat $[][ cell: cells\at here!  cell\is '<> 0 ]
+                            $[][ compile ]
+            ']' -> return null
+        ]
+    ]
+]
+compile
+f\give 0
+
+bf\optimize
+native: bf\run!
+discard native\main

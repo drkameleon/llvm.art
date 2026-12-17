@@ -13,8 +13,8 @@ import 'llvm!
 ; From text to IR
 ;---------------------------
 
-p: irProgram "language"
-f: irFunction p "run" :f64 [x :f64 y :f64]
+language: program 'language!
+f: language\routine 'run [x :f64 y :f64] :f64!
 
 tokens: match code {/\d+(\.\d+)?|[xy+\-*\/()]/}
 next: function [][ (empty? tokens)? -> "" -> first tokens ]
@@ -32,31 +32,37 @@ single: function [][
         discard take_
         return value
     ]
-    if contains? ["x" "y"] token -> return irParam f token
-    irConst to :floating token
+    if contains? ["x" "y"] token -> return f\param token
+    f\number :f64 to :floating token
 ]
 
 ; one after the other, for as long as it's one of these operators
-chain: function [operators operand][
-    value: call operand []
-    while [key? operators next][
-        op: operators\[take_]
-        value: irBinary f op value call operand []
+; (adding two of them up, doesn't: it writes the instruction for it)
+product_: function [][
+    value: single
+    while [in? next ["*" "/"]][
+        switch take_ = "*" -> value: value * single
+                           -> value: value / single
     ]
     value
 ]
-product_: function [][ chain #["*": "fmul" "/": "fdiv"] 'single ]
-sum_: function [][ chain #["+": "fadd" "-": "fsub"] 'product_ ]
+sum_: function [][
+    value: product_
+    while [in? next ["+" "-"]][
+        switch take_ = "+" -> value: value + product_
+                           -> value: value - product_
+    ]
+    value
+]
 
-irReturn f sum_
-print irCode p
+f\give sum_
+print language\ir
 
 ;---------------------------
 ; From IR to machine code
 ;---------------------------
 
-compiled: program p!
-compiled\optimize
-native: compiled\run!
+language\optimize
+native: language\run!
 
 print ~"=> |native\run to :floating x to :floating y|"

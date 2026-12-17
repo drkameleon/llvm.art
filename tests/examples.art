@@ -9,6 +9,7 @@ unless absolute? folder -> folder: ~"|path\current|/|folder|"
 expected: #[
     "hello.art": "=> ./hello"
     "fib.art": ""
+    "brainfuck.art": "Hello World!"
     "language.art": "=> 28.0"
 ]
 
