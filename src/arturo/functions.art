@@ -1,0 +1,183 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/arturo/functions.art
+;===============================================
+
+; Functions: what they take, what they give back
+
+; [n :integer x :floating] -> [["n" "x"] [:i64 :f64]]
+arParameters: function [params][
+    names: []
+    types: []
+    loop params 'one [
+        if in? type one [:word :literal] [
+            if (size names) > size types -> arFail "what type is `" ++ (last names) ++ "`? e.g. [" ++ (last names) ++ " :integer]"
+            'names ++ to :string one
+        ]
+        if (type one) = :type -> 'types ++ arTypeFor one
+    ]
+    if (size names) > size types -> arFail "what type is `" ++ (last names) ++ "`? e.g. [" ++ (last names) ++ " :integer]"
+    @[names types]
+]
+
+arTypeFor: function [t][
+    if t = :integer -> return :i64
+    if t = :floating -> return :f64
+    if t = :logical -> return :logical
+    other: arOtherType t
+    if null? other -> arFail "it can't take that type: only :integer, :floating & :logical"
+    other
+]
+
+; name: function [params][body], one after the other
+; -> [[name params body]...]
+arDefinitions: function [code][
+    found: []
+    at_: 0
+    while [at_ < size code][
+        label: get code at_
+        arState\name: to :string label
+        isFunction: false
+        if and? ((type label) = :label) (at_ + 3) < size code [
+            isFunction: (to :string get code at_ + 1) = "function"
+        ]
+        unless isFunction -> arFail "only functions, in there: `name: function [x :integer][ ... ]`"
+        'found ++ @[@[to :string label get code at_ + 2 get code at_ + 3]]
+        at_: at_ + 4
+    ]
+    found
+]
+
+; the code of one function (see: `irFunction`)
+arFunction: function [name_ body f][
+    found: get arState\functions name_
+    arState\f: f
+    arState\name: name_
+    arState\variables: #[]
+    arState\returned: []
+    arState\result: found\result
+    arState\dead: false
+    arState\loops: []
+
+    loop found\names 'one [
+        v: irParam f one
+        p: arVariable v\1
+        irStore f v p
+        set arState\variables one p
+    ]
+    ignored: arOtherStart name_
+    last_: arBlock body
+
+    if arState\dead [
+        irUnreachable f
+        return null
+    ]
+    if null? last_ [
+        ; (it should have given something back, by now)
+        switch or? (empty? arState\returned) (first arState\returned) = :nothing [
+            ignored: arGiveBack null
+        ][
+            arStop "it ended, without giving anything back"
+        ]
+        return null
+    ]
+    ignored: arGiveBack last_
+    null
+]
+
+; does it ever call itself (or somebody else, that does)?
+arRecursive?: function [name_][
+    reached: []
+    left: @[name_]
+    while [not? empty? left][
+        caller: first left
+        left: slice left 1 (size left) - 1
+        i: 0
+        while [i < size arState\calls][
+            if caller = get arState\calls i [
+                called: get arState\calls i + 1
+                if called = name_ -> return true
+                unless in? called reached [
+                    'reached ++ called
+                    'left ++ called
+                ]
+            ]
+            i: i + 2
+        ]
+    ]
+    false
+]
+
+; the types they all give back: we start without knowing any
+; of them - & try again, for as long as we learn something new
+arInfer: function [definitions][
+    loop definitions 'one [
+        arState\name: one\0
+        if key? arState\functions one\0 -> arFail "there are two of them"
+        found: arParameters one\1
+        set arState\functions one\0 #[names: found\0 types: found\1 result: null]
+    ]
+    arState\inferring: true
+    learning: true
+    while [learning][
+        learning: false
+        arProgram definitions
+        loop definitions 'one [
+            found: get arState\functions one\0
+            if null? found\result [
+                ignored: arFunction one\0 one\2 get arState\program\functions arInner one\0
+                unless empty? arState\returned [
+                    found\result: first arState\returned
+                    set arState\functions one\0 found
+                    learning: true
+                ]
+            ]
+        ]
+    ]
+    arState\inferring: false
+    loop definitions 'one [
+        arState\name: one\0
+        found: get arState\functions one\0
+        if null? found\result -> arFail "what does it give back? There's no way to tell"
+    ]
+]
+
+; a new program - with all the functions in it: empty, for now
+arProgram: function [definitions][
+    p: irProgram "compiled"
+    arState\program: p
+    loop ["sqrt" "sin" "cos" "exp" "log" "fabs" "floor" "ceil" "round"] 'one ->
+        irDeclare p ("llvm." ++ one ++ ".f64") :f64 [:f64]
+    irDeclare p "llvm.pow.f64" :f64 [:f64 :f64]
+    loop ["tan" "asin" "acos" "atan" "sinh" "cosh" "tanh"] 'one ->
+        irDeclare p one :f64 [:f64]
+    loop ["add" "sub" "mul"] 'one ->
+        irDeclare p ("llvm.s" ++ one ++ ".with.overflow.i64") [:i64 :logical] [:i64 :i64]
+    ; (whoever's using us has it)
+    set p\signatures "ar.stop" @[:nothing [:i64] false]
+
+    loop definitions 'one [
+        found: get arState\functions one\0
+        params: []
+        loop.with:'i found\names 'each -> params: params ++ @[to :word each get found\types i]
+        result: found\result
+        if null? result -> result: :i64
+        ignored: irFunction p (arInner one\0) result params
+    ]
+]
+
+; all of it: the program
+arCompile: function [code][
+    definitions: arDefinitions code
+    arInfer definitions
+    arProgram definitions
+    loop definitions 'one ->
+        ignored: arFunction one\0 one\2 get arState\program\functions arInner one\0
+    arState\program
+]

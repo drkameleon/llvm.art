@@ -1,0 +1,263 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/arturo/statements.art
+;===============================================
+
+; Statements: one after the other
+
+; a block: its last value - or null, if there isn't one
+arBlock: function [tokens][
+    earlier: arEnter tokens
+    last_: null
+    while [not? null? arPeek] -> last_: arStatement
+    arLeave earlier
+    last_
+]
+
+; a new variable: its pointer (null: we don't know of what type, yet)
+arVariable: function [t][
+    if null? t -> return null
+    p: irVariable arState\f t
+    ; (nothing in there? Then, zero - & not whatever was there earlier)
+    'arState\f\variables ++ "  store " ++ (irType t) ++ " zeroinitializer, ptr " ++ p\0
+    p
+]
+
+arAssign: function [word v][
+    if v\1 = :nothing -> arFail "`" ++ word ++ "`: there's no value for it"
+    p: null
+    if key? arState\variables word -> p: get arState\variables word
+    if null? p [
+        p: arVariable v\1
+        set arState\variables word p
+    ]
+    unless null? p -> irStore arState\f (arExpect v p\2 "`" ++ word ++ "`") p
+]
+
+arStatement: function [][
+    token: arTake
+    kind: type token
+
+    ; x: ...
+    if kind = :label [
+        arAssign (to :string token) arExpression
+        return null
+    ]
+    ; 'x + 1
+    if kind = :literal [
+        word: to :string token
+        op: arTake
+        unless arOperator? to :string op -> arFail "what should we do with '" ++ word ++ "?"
+        right: arExpression
+        arAssign word arOperation (to :string op) (arWord word) right
+        return null
+    ]
+    if kind = :word [
+        word: to :string token
+        if word = "if" [ arIf false  return null ]
+        if word = "unless" [ arIf true  return null ]
+        if word = "while" [ arWhile  return null ]
+        if word = "loop" [ arLoop  return null ]
+        if word = "return" [ arReturn  return null ]
+        if word = "break" [ arLeap 1  return null ]
+        if word = "continue" [ arLeap 0  return null ]
+        if word = "switch" -> return arChoice arExpression
+        if and? (in? word ["inc" "dec"]) arNext? :literal null [
+            changed: to :string arTake
+            arAssign changed arBuiltin word @[arWord changed]
+            return null
+        ]
+        ; (it gives nothing back? That's fine, here)
+        if key? arState\functions word [
+            found: get arState\functions word
+            if found\result = :nothing [
+                ignored: arCallOurs word
+                return null
+            ]
+        ]
+        if arOtherStatement word -> return null
+    ]
+
+    ; (condition)? -> this -> that: here, they don't have to give a value
+    if kind = :inline [
+        if arNext? :symbol "?" [
+            condition: arInside to :block token
+            arSkip
+            return arChoice condition
+        ]
+    ]
+
+    ; just a value
+    arState\at: arState\at - 1
+    arExpression
+]
+
+arIf: function [opposite][
+    f: arState\f
+    c: arExpect arExpression :logical "the condition"
+    then_: irLabel f "then"
+    outside: irLabel f "after"
+    switch opposite -> irBranch f c outside then_
+                    -> irBranch f c then_ outside
+    arAt then_
+    ignored: arBody
+    irJump f outside
+    arAt outside
+]
+
+arWhile: function [][
+    f: arState\f
+    condition: arTake
+    again: irLabel f "again"
+    inside: irLabel f "inside"
+    outside: irLabel f "after"
+    irJump f again
+    arAt again
+    unless (type condition) = :block -> arFail "`while` takes its condition in a block"
+    c: irConst true
+    unless empty? condition -> c: arExpect (arInside condition) :logical "the condition"
+    irBranch f c inside outside
+    arAt inside
+    arRepeated again outside
+    irJump f again
+    arAt outside
+]
+
+; the body of a loop
+arRepeated: function [next_ outside][
+    loops: arState\loops
+    arState\loops: loops ++ @[@[next_ outside]]
+    ignored: arBody
+    arState\loops: loops
+]
+
+; continue & break
+arLeap: function [where][
+    if empty? arState\loops -> arFail "there's no loop to `break` - or to `continue`"
+    irJump arState\f get last arState\loops where
+    arDead
+]
+
+; whatever comes next, is never reached
+arDead: function [][
+    arAt irLabel arState\f "never"
+    arState\dead: true
+]
+
+; loop a..b 'i [...]
+arLoop: function [][
+    position: null
+    if arNext? :attributelabel "with" [
+        arSkip
+        position: to :string arTake
+    ]
+    start: arExpression
+    switch arNext? :symbol ".." [
+        arSkip
+        arLoopRange start position
+    ][
+        unless arOtherLoop start position -> arFail "`loop` only goes from a number to another one: e.g. `loop 1..10 'i`"
+    ]
+]
+
+arLoopRange: function [start position][
+    stop: arExpect arExpression :i64 "where `loop` goes to"
+    start: arExpect start :i64 "where `loop` starts from"
+    by: irConst 1
+    if arNext? :attributelabel "step" [
+        arSkip
+        by: arExpect arExpression :i64 "`.step`"
+        arStopIf (irCompare arState\f "sle" by irConst 0) "`loop`: its `.step` should be positive"
+    ]
+    names: arTake
+    if (type names) = :block [
+        if 1 <> size names -> arFail "`loop` with numbers takes just one variable"
+        names: first names
+    ]
+    word: to :string names
+
+    ; (a range has at least one number in it - & may go down, too)
+    f: arState\f
+    up: irCompare f "sle" start stop
+    distance: irSelect f up (irBinary f "sub" stop start) irBinary f "sub" start stop
+    last_: irBinary f "udiv" distance by
+    down: irBinary f "sub" irConst 0 by
+    step: irSelect f up by down
+    counter: arVariable :i64
+    count: arVariable :i64
+    irStore f start counter
+    irStore f irConst 0 count
+
+    inside: irLabel f "inside"
+    next_: irLabel f "next"
+    more: irLabel f "more"
+    outside: irLabel f "after"
+    irJump f inside
+    arAt inside
+
+    ; (its variables are its own: whatever was there by that name, comes back outside it)
+    earlier: arShadow word irLoad f counter
+    beforeThat: null
+    unless null? position -> beforeThat: arShadow position irLoad f count
+    arRepeated next_ outside
+    unless null? position -> arRestore position beforeThat
+    arRestore word earlier
+
+    irJump f next_
+    arAt next_
+    done: irLoad f count
+    irBranch f (irCompare f "ult" done last_) more outside
+    arAt more
+    irStore f (irBinary f "add" irLoad f counter step) counter
+    irStore f (irBinary f "add" done irConst 1) count
+    irJump f inside
+    arAt outside
+]
+
+; -> [was it there? what it was]
+arShadow: function [word v][
+    earlier: @[key? arState\variables word null]
+    if earlier\0 -> earlier: @[true get arState\variables word]
+    p: arVariable v\1
+    irStore arState\f v p
+    set arState\variables word p
+    earlier
+]
+
+arRestore: function [word earlier][
+    kept: #[]
+    loop arState\variables [k p] -> unless k = word -> set kept k p
+    if earlier\0 -> set kept word earlier\1
+    arState\variables: kept
+]
+
+arReturn: function [][
+    v: null
+    unless null? arPeek -> v: arExpression
+    ignored: arGiveBack v
+    arDead
+]
+
+arGiveBack: function [v][
+    t: :nothing
+    unless null? v -> t: v\1
+    unless null? t -> 'arState\returned ++ t
+    wanted: arState\result
+    if arState\inferring [
+        irUnreachable arState\f
+        return null
+    ]
+    if wanted = :nothing [
+        irReturn arState\f null
+        return null
+    ]
+    if null? v -> arFail "it should give back " ++ (arTypeName wanted) ++ " - not nothing"
+    irReturn arState\f arExpect v wanted "what it gives back"
+    null
+]

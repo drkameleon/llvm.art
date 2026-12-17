@@ -1,0 +1,72 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/arturo/reading.art
+;===============================================
+
+; Reading Arturo code, token by token - & what we know so far
+;
+; (plain functions, blocks & dictionaries: so that a compiler
+; made out of it can also compile itself)
+
+arState: #[
+    program: null       ; what we're writing
+    f: null             ; ...& the function we're in
+    name: ""            ; its name
+    variables: #[]      ; its variables: name => pointer
+    returned: []        ; the types of whatever it returns
+    result: null        ; the type it has to return
+    dead: false         ; did it just return? Then, what follows is never reached
+    loops: []           ; the loops we're in: [where `continue` goes, where `break` goes]
+    functions: #[]      ; all of them: name => #[names types result]
+    calls: []           ; who calls whom: caller, called, caller, called...
+    inferring: false    ; still looking for the types? Then, some may be unknown
+    checked: true       ; should an integer that got too big be an error?
+    tokens: []          ; what we're reading
+    at: 0               ; ...& where we are
+    problems: []        ; whatever may go wrong, while it's running
+]
+
+; -> null, if there's nothing more
+arPeek: function [][
+    if arState\at < size arState\tokens -> return get arState\tokens arState\at
+    null
+]
+
+; is the next one of given type - & (if we care) with that text?
+arNext?: function [kind written][
+    token: arPeek
+    if null? token -> return false
+    if (type token) <> kind -> return false
+    if null? written -> return true
+    (to :string token) = written
+]
+
+arSkip: function [][
+    arState\at: arState\at + 1
+]
+
+arTake: function [][
+    token: arPeek
+    if null? token -> arFail "there's something missing at the end"
+    arState\at: arState\at + 1
+    token
+]
+
+; something else to read for a while: [what we were reading, where]
+arEnter: function [tokens][
+    earlier: @[arState\tokens arState\at]
+    arState\tokens: tokens
+    arState\at: 0
+    earlier
+]
+
+arLeave: function [earlier][
+    arState\tokens: earlier\0
+    arState\at: earlier\1
+]

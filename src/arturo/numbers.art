@@ -1,0 +1,189 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/arturo/numbers.art
+;===============================================
+
+; Numbers: the same results as Arturo - or an error
+
+arWholeOps:     #["+": "add" "-": "sub" "*": "mul" "/": "sdiv" "%": "srem"]
+arRealOps:      #["+": "fadd" "-": "fsub" "*": "fmul" "/": "fdiv" "//": "fdiv" "%": "frem"]
+arWholeTests:   #["=": "eq" "<>": "ne" "<": "slt" ">": "sgt" "=<": "sle" ">=": "sge"]
+arRealTests:    #["=": "oeq" "<>": "une" "<": "olt" ">": "ogt" "=<": "ole" ">=": "oge"]
+
+; the way we call them in Arturo
+arTypeName: function [t][
+    if null? t -> return "?"
+    if t = :i64 -> return ":integer"
+    if t = :f64 -> return ":floating"
+    if t = :logical -> return ":logical"
+    if t = :nothing -> return ":nothing"
+    ":" ++ irType t
+]
+
+; a value, when we don't know what it is yet
+; (only while we're looking for the types)
+arUnknown: function [][
+    @["poison" null]
+]
+
+;---------------------------
+; What may go wrong
+;---------------------------
+
+; from now on, in a block of its own
+arAt: function [label][
+    irAt arState\f label
+    arState\dead: false
+]
+
+; is it true? Then, stop everything: that's the problem
+arStopIf: function [wrong problem][
+    f: arState\f
+    stop: irLabel f "stop"
+    fine: irLabel f "fine"
+    irBranch f wrong stop fine
+    irAt f stop
+    arStop problem
+    irAt f fine
+]
+
+; (a number for each problem: that's what the running code gives us)
+arStop: function [problem][
+    full: arState\name ++ ": " ++ problem
+    unless in? full arState\problems -> 'arState\problems ++ full
+    ignored: irCall arState\f "ar.stop" @[irConst index arState\problems full]
+    irUnreachable arState\f
+]
+
+; a constant? Then, its value (otherwise: null)
+arKnown: function [v][
+    if or? (prefix? v\0 "%") prefix? v\0 "@" -> return null
+    v\0
+]
+
+;---------------------------
+; From one type to another
+;---------------------------
+
+arConvert: function [v t][
+    if v\1 = t -> return v
+    if null? v\1 -> return @["poison" t]
+    if null? t -> return v
+    if and? (v\1 = :i64) t = :f64 -> return irCast arState\f "sitofp" v :f64
+    other: arOtherConversion v t
+    unless null? other -> return other
+    arFail "there should be a " ++ (arTypeName t) ++ " value there, not " ++ arTypeName v\1
+]
+
+; for anything that should really be of that type, & not just close
+arExpect: function [v t what][
+    if v\1 = t -> return v
+    if or? (null? v\1) null? t -> return arConvert v t
+    if arState\inferring -> return @["poison" t]
+    other: arOtherConversion v t
+    unless null? other -> return other
+    arFail what ++ " should be " ++ (arTypeName t) ++ ", not " ++ arTypeName v\1
+]
+
+; 2.7 -> 2
+arWhole: function [v what][
+    if v\1 = :i64 -> return v
+    r: arConvert v :f64
+    size_: irCall arState\f "llvm.fabs.f64" @[r]
+    fits: irCompare arState\f "olt" size_ irConst 9223372036854775808.0
+    arStopIf (arNot fits) what ++ ": the result doesn't fit in 64 bits"
+    irCast arState\f "fptosi" r :i64
+]
+
+arNot: function [v][
+    irBinary arState\f "xor" v irConst true
+]
+
+;---------------------------
+; Operators
+;---------------------------
+
+arOperator?: function [op][
+    if op = "^" -> return true
+    if key? arRealOps op -> return true
+    if key? arWholeTests op -> return true
+    arOtherOperator? op
+]
+
+arOperation: function [op a b][
+    other: arOtherOperation op a b
+    unless null? other -> return other
+    test: key? arWholeTests op
+
+    ; (we'll know, next time)
+    if or? (null? a\1) null? b\1 [
+        if test -> return @["poison" :logical]
+        if op = "//" -> return @["poison" :f64]
+        if or? (a\1 = :f64) b\1 = :f64 -> return @["poison" :f64]
+        return arUnknown
+    ]
+    if and? (a\1 = :logical) b\1 = :logical [
+        if in? op ["=" "<>"] -> return irCompare arState\f (get arWholeTests op) a b
+    ]
+    if or? (a\1 = :logical) b\1 = :logical ->
+        arFail "`" ++ op ++ "` doesn't work with " ++ (arTypeName a\1) ++ " & " ++ arTypeName b\1
+
+    real: or? (op = "//") or? (a\1 = :f64) b\1 = :f64
+    if test [
+        if real -> return irCompare arState\f (get arRealTests op) (arConvert a :f64) arConvert b :f64
+        return irCompare arState\f (get arWholeTests op) a b
+    ]
+    if real -> return arReal op (arConvert a :f64) arConvert b :f64
+    arWholeOperation op a b
+]
+
+arReal: function [op a b][
+    if op = "^" -> return irCall arState\f "llvm.pow.f64" @[a b]
+    if in? op ["/" "//" "%"] -> ignored: arNotZero op b
+    irBinary arState\f (get arRealOps op) a b
+]
+
+arNotZero: function [op b][
+    known: arKnown b
+    unless null? known [
+        if and? (known <> "0") known <> "0.0" -> return null
+    ]
+    zero: irConst 0
+    test: "eq"
+    if b\1 = :f64 [
+        zero: irConst 0.0
+        test: "oeq"
+    ]
+    arStopIf (irCompare arState\f test b zero) "`" ++ op ++ "`: division by zero"
+    null
+]
+
+; (the machine's integers start over, when they get too big. Ours don't)
+arWholeOperation: function [op a b][
+    f: arState\f
+    if op = "^" [
+        arStopIf (irCompare f "slt" b irConst 0) "`^`: with integers, the power can't be negative"
+        return arPower a b
+    ]
+    tooBig: "`" ++ op ++ "`: the result doesn't fit in 64 bits"
+    if in? op ["/" "%"] [
+        ignored: arNotZero op b
+        ; (just one case: the smallest of them all, by -1)
+        if or? (null? arKnown b) (arKnown b) = "-1" [
+            smallest: irCompare f "eq" a @["-9223372036854775808" :i64]
+            minusOne: irCompare f "eq" b irConst neg 1
+            arStopIf (irBinary f "and" smallest minusOne) tooBig
+        ]
+        return irBinary f (get arWholeOps op) a b
+    ]
+    unless arState\checked -> return irBinary f (get arWholeOps op) a b
+    both: irCall f ("llvm.s" ++ (get arWholeOps op) ++ ".with.overflow.i64") @[a b]
+    arStopIf (irExtract f both 1) tooBig
+    irExtract f both 0
+]

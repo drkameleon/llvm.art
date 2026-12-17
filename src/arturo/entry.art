@@ -1,0 +1,44 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/arturo/entry.art
+;===============================================
+
+; Arturo code -> LLVM IR
+;
+;   reading.art         token by token
+;   numbers.art         numbers, & what may go wrong with them
+;   expressions.art     whatever gives a value
+;   statements.art      if, while, loop, return...
+;   functions.art       ...& all of it, put together
+;
+; It only knows about numbers. For anything else, it asks whoever's
+; using it - with these functions, that have to be there:
+;
+;   arFail message              it can't be done
+;   arInner name                what a function is called, in the IR
+;   arPower a b                 ^, for integers
+;   arOtherStart name          a function has just started
+;   arOtherType t               :string -> ... (null: no idea)
+;   arOtherTerm token           a value we don't know
+;   arOtherWord word            ...or a word
+;   arOtherTo t v               to :string ...
+;   arOtherConversion v t       from one type to another
+;   arOtherOperator? op         ++
+;   arOtherOperation op a b     ...& what it does (null: the usual)
+;   arOtherStatement word       print... (false: it's not one)
+;   arOtherLoop v position      loop [1 2 3] 'x [...]
+;
+; (functions, blocks & dictionaries - nothing else: so that
+; a compiler written in Arturo can compile this one, too)
+
+import relative "reading.art"!
+import relative "numbers.art"!
+import relative "expressions.art"!
+import relative "statements.art"!
+import relative "functions.art"!

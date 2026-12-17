@@ -1,0 +1,306 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/arturo/expressions.art
+;===============================================
+
+; Expressions: whatever gives a value
+;
+; (as in Arturo: from right to left, & no operator goes before another)
+
+; our built-ins - & how many values each one takes
+arBuiltins: #[
+    "neg": 1 "inc": 1 "dec": 1 "abs": 1 "not?": 1
+    "zero?": 1 "positive?": 1 "negative?": 1 "even?": 1 "odd?": 1
+    "floor": 1 "ceil": 1 "round": 1
+    "xor?": 2 "and": 2 "or": 2 "xor": 2 "not": 1 "shl": 2 "shr": 2
+    "add": 2 "sub": 2 "mul": 2 "div": 2 "fdiv": 2 "mod": 2 "pow": 2
+    "equal?": 2 "notEqual?": 2 "less?": 2 "greater?": 2 "lessOrEqual?": 2 "greaterOrEqual?": 2
+]
+; ...that are just another name for an operator
+arNames: #[
+    "add": "+" "sub": "-" "mul": "*" "div": "/" "fdiv": "//" "mod": "%" "pow": "^"
+    "equal?": "=" "notEqual?": "<>" "less?": "<" "greater?": ">" "lessOrEqual?": "=<" "greaterOrEqual?": ">="
+]
+; ...& those that LLVM - or C - has: always for floating-point numbers
+arReals: #[
+    "sqrt": "llvm.sqrt.f64" "sin": "llvm.sin.f64" "cos": "llvm.cos.f64"
+    "exp": "llvm.exp.f64" "ln": "llvm.log.f64" "tan": "tan"
+    "asin": "asin" "acos": "acos" "atan": "atan"
+    "sinh": "sinh" "cosh": "cosh" "tanh": "tanh"
+]
+
+arExpression: function [][
+    start: irMark arState\f
+    left: arTerm
+    if arNext? :symbol "!" -> arSkip
+    token: arPeek
+    if null? token -> return left
+    if (type token) <> :symbol -> return left
+    op: to :string token
+    unless arOperator? op -> return left
+    arSkip
+
+    ; (what's on the right, goes first)
+    middle: irMark arState\f
+    right: arExpression
+    irReverse arState\f @[start middle]
+    arOperation op left right
+]
+
+; so many values: written in order, but evaluated from the last one to the first
+arValues: function [count][
+    marks: []
+    found: []
+    while [count > size found][
+        'marks ++ irMark arState\f
+        'found ++ @[arExpression]
+    ]
+    if count > 1 -> irReverse arState\f marks
+    found
+]
+
+arTerm: function [][
+    token: arTake
+    kind: type token
+    if kind = :integer -> return irConst token
+    if kind = :floating -> return irConst token
+    if kind = :logical -> return irConst token
+    if kind = :inline [
+        v: arInside to :block token
+        ; (condition)? -> this -> that
+        if arNext? :symbol "?" [
+            arSkip
+            return arNeeded arChoice v "both sides of `?`"
+        ]
+        return v
+    ]
+    if kind = :word -> return arWord to :string token
+    other: arOtherTerm token
+    unless null? other -> return other
+    if and? (kind = :symbol) (to :string token) = "-" -> arFail "for a negative number, it's `neg`"
+    arFail "what's `" ++ (arWritten token) ++ "` for, in there?"
+]
+
+; whatever it is, the way it's been written (more or less)
+arWritten: function [token][
+    if in? type token [:block :inline] -> return "[...]"
+    to :string token
+]
+
+; just one value, in a block
+arInside: function [tokens][
+    earlier: arEnter tokens
+    v: arExpression
+    unless null? arPeek -> arFail "one value is enough: what's `" ++ (arWritten arPeek) ++ "` for?"
+    arLeave earlier
+    v
+]
+
+arNeeded: function [v what][
+    if null? v -> arFail what ++ " should give a value"
+    v
+]
+
+arWord: function [word][
+    if word = "true" -> return irConst true
+    if word = "false" -> return irConst false
+    if key? arState\variables word [
+        p: get arState\variables word
+        if null? p -> return arUnknown
+        return irLoad arState\f p
+    ]
+    if key? arState\functions word -> return arNeeded (arCallOurs word) "`" ++ word ++ "`"
+    if key? arBuiltins word -> return arBuiltin word arValues get arBuiltins word
+    if key? arReals word [
+        v: arConvert arExpression :f64
+        return irCall arState\f (get arReals word) @[v]
+    ]
+    if word = "and?" -> return arBoth true
+    if word = "or?" -> return arBoth false
+    if word = "switch" [
+        condition: arExpression
+        return arNeeded arChoice condition "both sides of `switch`"
+    ]
+    if word = "to" -> return arTo
+    if word = "pi" -> return irConst 3.141592653589793
+    if word = "epsilon" -> return irConst 2.718281828459045
+    other: arOtherWord word
+    unless null? other -> return other
+    arFail "there's no `" ++ word ++ "` in there"
+]
+
+;---------------------------
+; Calls
+;---------------------------
+
+; one of the functions we're compiling
+arCallOurs: function [word][
+    found: get arState\functions word
+    'arState\calls ++ @[arState\name word]
+    given: arValues size found\types
+    checked: []
+    loop.with:'i given 'v ->
+        'checked ++ @[arExpect v (get found\types i) "`" ++ word ++ "`: its `" ++ (get found\names i) ++ "`"]
+    if arState\inferring -> return @["poison" found\result]
+    arCall (arInner word) checked
+]
+
+arCall: function [called given][
+    irCall arState\f called given
+]
+
+arBuiltin: function [word v][
+    if key? arNames word -> return arOperation (get arNames word) v\0 v\1
+    f: arState\f
+    a: v\0
+    if word = "inc" -> return arOperation "+" a irConst 1
+    if word = "dec" -> return arOperation "-" a irConst 1
+    if word = "zero?" -> return arOperation "=" a irConst 0
+    if word = "positive?" -> return arOperation ">" a irConst 0
+    if word = "negative?" -> return arOperation "<" a irConst 0
+    if word = "not?" -> return arNot arExpect a :logical "`not?`: what it takes"
+    if word = "xor?" -> return irBinary f "xor" (arExpect a :logical "`xor?`: what it takes") arExpect v\1 :logical "`xor?`: what it takes"
+    if word = "neg" [
+        if null? a\1 -> return a
+        if a\1 = :f64 -> return irUnary f "fneg" a
+        return arOperation "-" (irConst 0) a
+    ]
+    if word = "abs" [
+        if null? a\1 -> return a
+        if a\1 = :f64 -> return irCall f "llvm.fabs.f64" @[a]
+        opposite: arOperation "-" (irConst 0) a
+        return irSelect f (irCompare f "slt" a irConst 0) opposite a
+    ]
+    if word = "round" -> return irCall f "llvm.round.f64" @[arConvert a :f64]
+    if in? word ["floor" "ceil"] [
+        if a\1 = :i64 -> return a
+        return arWhole (irCall f ("llvm." ++ word ++ ".f64") @[arConvert a :f64]) "`" ++ word ++ "`"
+    ]
+
+    ; (the rest: just for integers)
+    a: arExpect a :i64 "`" ++ word ++ "`: what it takes"
+    if word = "even?" -> return irCompare f "eq" (irBinary f "and" a irConst 1) irConst 0
+    if word = "odd?" -> return irCompare f "ne" (irBinary f "and" a irConst 1) irConst 0
+    if word = "not" -> return irBinary f "xor" a irConst neg 1
+    b: arExpect v\1 :i64 "`" ++ word ++ "`: what it takes"
+    if in? word ["and" "or" "xor"] -> return irBinary f word a b
+
+    ; shl & shr
+    far: irCompare f "ugt" b irConst 63
+    arStopIf far "`" ++ word ++ "`: it's only from 0 to 63 places"
+    if word = "shr" -> return irBinary f "ashr" a b
+    shifted: irBinary f "shl" a b
+    back: irBinary f "ashr" shifted b
+    arStopIf (irCompare f "ne" back a) "`shl`: the result doesn't fit in 64 bits"
+    shifted
+]
+
+arTo: function [][
+    t: arTake
+    unless (type t) = :type -> arFail "`to` what? (:integer, :floating)"
+    v: arExpression
+    other: arOtherTo t v
+    unless null? other -> return other
+    if v\1 = :logical -> arFail "`to` doesn't work with a :logical"
+    if t = :integer -> return arWhole v "`to :integer`"
+    if t = :floating -> return arConvert v :f64
+    arFail "`to`: only :integer or :floating"
+]
+
+; and? & or?: two values - or two blocks, & then the second one
+; is only looked at, if it makes any difference
+;   and? a b
+;   and? [a][b]
+;   and? -> a -> b
+arBoth: function [both][
+    name: "`or?`: what it takes"
+    if both -> name: "`and?`: what it takes"
+    lazy: or? (arNext? :block null) arNext? :symbol "->"
+    f: arState\f
+    unless lazy [
+        v: arValues 2
+        a: arExpect v\0 :logical name
+        b: arExpect v\1 :logical name
+        if both -> return irBinary f "and" a b
+        return irBinary f "or" a b
+    ]
+    result: arVariable :logical
+    more: irLabel f "more"
+    done: irLabel f "done"
+    first_: arExpect arPiece :logical name
+    irStore f first_ result
+    switch both -> irBranch f first_ more done
+                -> irBranch f first_ done more
+    arAt more
+    second_: arExpect arPiece :logical name
+    irStore f second_ result
+    irJump f done
+    arAt done
+    irLoad f result
+]
+
+; [a value], or -> a value
+arPiece: function [][
+    if arNext? :symbol "->" [
+        arSkip
+        return arExpression
+    ]
+    arInside arTake
+]
+
+; this, or that - with the value they give: null, if they don't
+arChoice: function [condition][
+    f: arState\f
+    c: arExpect condition :logical "the condition"
+    yes: irLabel f "yes"
+    no: irLabel f "no"
+    done: irLabel f "done"
+    irBranch f c yes no
+
+    arAt yes
+    a: arBody
+    aDead: arState\dead
+    p: null
+    if and? (not? aDead) not? null? a [
+        p: arVariable a\1
+        unless null? p -> irStore f a p
+    ]
+    irJump f done
+
+    arAt no
+    b: arBody
+    bDead: arState\dead
+    t: null
+    unless null? a -> t: a\1
+    if and? (not? bDead) not? null? b [
+        ; (both of them? Of the same type, then)
+        if and? (not? aDead) not? null? a -> b: arExpect b t "both sides"
+        if null? p -> p: arVariable b\1
+        unless null? p -> irStore f b p
+        t: b\1
+    ]
+    irJump f done
+
+    arAt done
+    arState\dead: and? aDead bDead
+    gives: and? (or? aDead not? null? a) or? bDead not? null? b
+    if or? arState\dead not? gives -> return null
+    if null? p -> return arUnknown
+    irLoad f p
+]
+
+; what there is to do: a block, or `-> ...` (its last value, if there's any)
+arBody: function [][
+    if arNext? :symbol "->" [
+        arSkip
+        return arStatement
+    ]
+    unless arNext? :block null -> arFail "there should be a block there - or an arrow"
+    arBlock arTake
+]
