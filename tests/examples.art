@@ -1,0 +1,28 @@
+;===============================================
+; Run every example: do they work?
+;
+;   arturo tests/examples.art
+;===============================================
+
+folder: normalize relative "../examples"
+unless absolute? folder -> folder: ~"|path\current|/|folder|"
+expected: #[
+    "hello.art": "=> ./hello"
+    "language.art": "=> 28.0"
+]
+
+; (macOS doesn't pass that one on, to what we run)
+where: ""
+if key? env "DYLD_LIBRARY_PATH" -> where: ~{DYLD_LIBRARY_PATH="|env\DYLD_LIBRARY_PATH|"}
+
+cd path\temp
+loop expected [name ending][
+    result: execute.code ~{|where| "|sys\binary|" "|folder|/|name|"}
+    unless and? zero? result\code
+                suffix? strip result\output ending ->
+        panic.unstyled ~"✘ |name|:\n|result\output|"
+    print ~"✔ |name|"
+]
+unless "fib 32 = 2178309" = strip execute "./hello" -> panic.unstyled "✘ ./hello"
+print "✔ ...& what `hello.art` made"
+delete "hello"

@@ -1,0 +1,23 @@
+;===============================================
+; Install this very folder as package `llvm`
+; - as if it came from pkgr.art
+;
+;   arturo tests/install.art
+;===============================================
+
+root: normalize relative ".."
+packages: path\home ++ "/.arturo/packages"
+version: "0.0.0"
+
+spec: read ~"|root|/info.art"
+entry: (dictionary to :block spec)\entry ++ ".art"
+
+target: ~"|packages|/cache/llvm/|version|"
+if exists? target -> delete.directory target
+write.directory null ~"|packages|/cache/llvm"
+write.directory null ~"|packages|/specs/llvm"
+
+copy.directory root target
+write ~"|spec|\nversion: |version|\nentry: \"|entry|\"\n" ~"|packages|/specs/llvm/|version|.art"
+
+print ["installed:" target]

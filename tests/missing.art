@@ -1,0 +1,22 @@
+;===============================================
+; Where LLVM *isn't* installed: a proper error,
+; that says what to do - & only for those who
+; ask for it. IR needs nothing
+;
+;   arturo tests/missing.art
+;===============================================
+
+import 'llvm!
+
+p: irProgram "fine"
+irReturn (irFunction p "nothing" :nothing []) null
+unless contains? irCode p {define void @"nothing"()} -> panic.unstyled "✘ IR, without LLVM"
+print "✔ IR, without LLVM"
+
+err: try [ import "llvm/native" ]
+unless and? error? err
+            err\kind = llvmMissing ->
+    panic.unstyled ~"✘ expected an llvmMissing error, got: |err|"
+
+print "✔ LLVM missing: a proper error, that says what to do\n"
+print err\message
