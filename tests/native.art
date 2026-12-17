@@ -1,0 +1,185 @@
+;===============================================
+; LLVM, as it is: programs made of text & programs
+; made by hand - compiled, right here, & called
+;
+;   arturo tests/native.art
+;===============================================
+
+import 'llvm!
+import "llvm/native"!
+
+check: function [what :string ok :logical][
+    unless ok -> panic.unstyled ~"✘ |what|"
+    print ~"✔ |what|"
+]
+
+told: function [message][
+    text: to :string message
+    llvm\disposeMessage message
+    text
+]
+
+; (an error of LLVM's: null, if there's none)
+fine: function [problem][
+    unless null? problem -> panic.unstyled to :string llvm\getErrorMessage problem
+]
+
+print ~"LLVM |llvm\major|.|llvm\minor|.|llvm\patch|"
+
+;---------------------------
+; By hand
+;---------------------------
+
+; for this machine only
+arch: (sys\cpu\arch = 'arm64)? -> "AArch64" -> "X86"
+loop ["TargetInfo" "Target" "TargetMC" "AsmPrinter" "AsmParser"] 'part ->
+    call get llvm "initialize" ++ arch ++ part []
+
+triple: told llvm\getDefaultTargetTriple
+check "there's a target for this machine" not? empty? triple
+
+context: llvm\contextCreate
+module_: llvm\moduleCreateWithNameInContext "by hand" context
+i64: llvm\int64TypeInContext context
+f: llvm\addFunction module_ "area" llvm\functionType i64 @[i64 i64] 2 0
+builder: llvm\createBuilderInContext context
+llvm\positionBuilderAtEnd builder llvm\appendBasicBlockInContext context f "entry"
+discard llvm\buildRet builder llvm\buildMul builder llvm\getParam f 0 llvm\getParam f 1 "product"
+
+message: null
+check "by hand: it's valid" zero? llvm\verifyModule module_ llvm\verifierFailureAction\returnStatus 'message
+check "by hand: as text" contains? (told llvm\printModuleToString module_) "%product = mul i64 %0, %1"
+check "constants" and? (llvm\getTypeKind i64) = llvm\typeKind\integer
+                       (llvm\getLinkage f) = llvm\linkage\external
+llvm\disposeBuilder builder
+
+;---------------------------
+; From text
+;---------------------------
+
+; a program in IR -> its module
+parsed: function [p][
+    code: irCode p
+    buffer: llvm\createMemoryBufferWithMemoryRangeCopy code size to :binary code "text"
+    module_: null
+    unless zero? llvm\parseIRInContext context buffer 'module_ 'message ->
+        panic.unstyled (told message) ++ "\n" ++ code
+    unless zero? llvm\verifyModule module_ llvm\verifierFailureAction\returnStatus 'message ->
+        panic.unstyled (told message) ++ "\n" ++ code
+    module_
+]
+
+p: irProgram "from text"
+
+; the sum of 1..n - & of a few other things, on the way
+f: irFunction p "sum" :i64 [n :i64]
+next: irLabel f "next"
+done: irLabel f "done"
+irJump f next
+irAt f next
+i: irPhi f :i64 @[irConst 1 "entry"]
+total: irPhi f :i64 @[irConst 0 "entry"]
+total2: irBinary f "add" total i
+i2: irBinary f "add" i irConst 1
+irFrom f i i2 next
+irFrom f total total2 next
+irBranch f irCompare f "sgt" i2 irParam f 'n done next
+irAt f done
+irReturn f total2
+
+; a struct, with an array inside
+shape: irStruct p "shape" [kind :i8 sides [4 :f32]]
+shapes: irGlobal p "shapes" @[2 shape] [[1 [1 2 3 4.5]] [2 [10 20 30 0.1]]]
+f: irFunction p "side" :f32 [which :i64 side :i64]
+one: irItem f shapes irParam f 'which
+irReturn f irLoad f irItem f irField f one 'sides irParam f 'side
+
+; many cases
+f: irFunction p "named" :pointer [n :i32]
+[one two other]: map ["one" "two" "other"] 'name -> irLabel f name
+irSwitch f irParam f 'n other @[1 one neg 2 two]
+loop @[one "one" two "minus two" other "|other|"] [label text][
+    irAt f label
+    irReturn f irText p text
+]
+
+; all at once: [1 2 3 4] * [2 2 2 2], backwards
+f: irFunction p "vectors" :i32 [which :i32]
+four: irVector 4 :i32
+v: irBinary f "mul" irConstAs four [1 2 3 4] irConstAs four [2 2 2 2]
+v: irShuffle f v irConstAs four null [3 2 1 0]
+irReturn f irExtract f v irParam f 'which
+
+; what's ours - called from there
+f: irFunction p "twice" :i64 [action :pointer x :i64]
+first_: irCallPointer f irParam f 'action :i64 [:i64] @[irParam f 'x]
+irReturn f irCallPointer f irParam f 'action :i64 [:i64] @[first_]
+
+text: parsed p
+
+;---------------------------
+; Faster
+;---------------------------
+
+target: null
+check "a target, from its name" zero? llvm\getTargetFromTriple triple 'target 'message
+machine: llvm\createTargetMachine target triple "" "" llvm\codeGenOptLevel\default llvm\relocMode\pic llvm\codeModel\default
+options: llvm\createPassBuilderOptions
+fine llvm\runPasses text "default<O2>" machine options
+llvm\disposePassBuilderOptions options
+check "optimized: what can be calculated already, is" not? contains? (told llvm\printModuleToString text) "mul <4 x i32>"
+
+object: path\temp ++ "llvm-test.o"
+check "to an object file" zero? llvm\targetMachineEmitToFile machine text object llvm\codeGenFileType\object 'message
+check "...that's there" 0 < size read.binary object
+delete object
+
+;---------------------------
+; Called
+;---------------------------
+
+jit: null
+fine llvm\orcCreateLLJIT 'jit null
+main: llvm\orcLLJITGetMainJITDylib jit
+shared: (llvm\major < 21)? [llvm\orcCreateNewThreadSafeContext]
+                           [llvm\orcCreateNewThreadSafeContextFromLLVMContext context]
+
+; (a context of its own? Then, whatever's in there has to be read again)
+ready: function [module_][
+    if llvm\major >= 21 -> return llvm\orcCreateNewThreadSafeModule module_ shared
+    code: told llvm\printModuleToString module_
+    buffer: llvm\createMemoryBufferWithMemoryRangeCopy code size to :binary code "again"
+    again: null
+    discard llvm\parseIRInContext llvm\orcThreadSafeContextGetContext shared buffer 'again 'message
+    llvm\orcCreateNewThreadSafeModule again shared
+]
+loop @[module_ text] 'one -> fine llvm\orcLLJITAddLLVMIRModule jit main ready one
+
+address: function [name][
+    found: null
+    fine llvm\orcLLJITLookup jit 'found name
+    found
+]
+area:    foreign address "area"    [a :i64 b :i64] :i64
+sum_:    foreign address "sum"     [n :i64] :i64
+side:    foreign address "side"    [which :i64 side :i64] :f32
+named:   foreign address "named"   [n :i32] :string
+vectors: foreign address "vectors" [which :i32] :i32
+twice:   foreign address "twice"   [action :pointer x :i64] :i64
+
+check "called: by hand" 42 = area 6 7
+check "called: a loop" 5000050000 = sum_ 100000
+check "called: a struct & an array" [4.5 20.0] = @[side 0 3 side 1 1]
+check "called: many cases" ["one" "minus two" "|other|"] = @[named 1 named neg 2 named 7]
+check "called: vectors" [8 6 4 2] = map 0..3 'n -> vectors n
+squared: callback [n :i64] :i64 function [n][ n * n ]
+check "called: a function of ours, from there" 81 = twice squared 3
+
+;---------------------------
+; What's not there
+;---------------------------
+
+; (one that came later - or one that's gone)
+absent: (llvm\major < 21)? -> "orcCreateNewThreadSafeContextFromLLVMContext" -> "constMul"
+err: try [ call get llvm absent [null null] ]
+check "missing functions: an error, once they're called" and? error? err contains? err\message ~"in LLVM |llvm\major|"
