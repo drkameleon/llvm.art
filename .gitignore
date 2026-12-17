@@ -1,3 +1,5 @@
-/.llvm/
-/previous/
+# macOS
 .DS_Store
+
+# IDEs
+.vscode/
