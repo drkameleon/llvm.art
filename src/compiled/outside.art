@@ -1,0 +1,283 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/compiled/outside.art
+;===============================================
+
+; Functions that are somewhere else: in C, or in Arturo
+;
+; For the code that calls them, they're like any other of our
+; functions: it's these ones, that do whatever it takes
+
+; name => #[isC symbol types returns]
+outsideOnes: #[]
+
+; the libraries they come from: name => true
+outsideLibraries: #[]
+
+; C's whole numbers: how many bits - & do they have a sign?
+outsideNumbers: #[
+    i8: [8 true]        i16: [16 true]      i32: [32 true]      i64: [64 true]
+    u8: [8 false]       u16: [16 false]     u32: [32 false]     u64: [64 false]
+    cint: [32 true]     cuint: [32 false]   csize: [64 false]   integer: [64 true]
+]
+
+; (these are not the same size everywhere)
+outsideLong: (sys\os = 'windows)? -> 32 -> 64
+outsideNumbers\clong: @[outsideLong true]
+outsideNumbers\culong: @[outsideLong false]
+
+;---------------------------
+; What they take
+;---------------------------
+
+; :cint -> "cint"
+outsideName: function [t][
+    name_: to :string t
+    if prefix? name_ ":" -> name_: slice name_ 1 (size name_) - 1
+    name_
+]
+
+; one of C's types - as one of ours
+outsideType: function [t][
+    if (type t) = :block [
+        if 1 = size t ->
+            if in? first t @[:i64 :integer :f64 :floating] -> return blockOf outsideType first t
+        arFail "only a block of :i64 or :f64 can be given to C"
+    ]
+    if key? outsideNumbers outsideName t -> return :i64
+    if in? outsideName t ["f32" "f64" "floating"] -> return :f64
+    if t = :logical -> return :logical
+    arFail "C's functions can be called with numbers & blocks of them - but not with :" ++ outsideName t
+]
+
+; [x :f64 n :cint] -> [["x" "n"] [:f64 :cint]]
+outsideParameters: function [params][
+    names: []
+    types: []
+    loop params 'one [
+        if (type one) = :literal -> arFail ~"`'|one|`: what C writes in there, can't come back - not from here"
+        if (type one) = :symbol -> arFail "a function that takes any number of them (`...`) can't be called from here"
+        switch in? type one [:type :block] -> types: types ++ @[one]
+                                           -> 'names ++ to :string one
+    ]
+    if (size names) <> size types -> arFail "every parameter needs a type: e.g. [x :f64]"
+    @[names types]
+]
+
+; name: foreign 'symbol [x :f64] :f64
+; -> how many tokens there are (0: it's something else)
+outsideDefinition: function [code at_][
+    i: at_ + 1
+    from_: []
+    unless "foreign" = to :string outsideToken code i -> return 0
+    i: i + 1
+    if (type outsideToken code i) = :attributelabel [
+        if "from" <> to :string outsideToken code i -> arFail "`foreign` takes only `.from:`, in there"
+        from_: outsideToken code i + 1
+        unless in? type from_ [:string :literal :block] -> arFail "`foreign`: which library? e.g. `foreign.from: \"sqlite3\" ...`"
+        if (type from_) <> :block -> from_: @[from_]
+        loop from_ 'one -> set outsideLibraries (to :string one) true
+        i: i + 2
+    ]
+    symbol: outsideToken code i
+    params: outsideToken code i + 1
+    returns: outsideToken code i + 2
+    unless and? -> in? type symbol [:literal :string]
+                -> and? (type params) = :block (type returns) = :type ->
+        arFail "what does it take & what does it give back? e.g. `foreign 'hypot [x :f64 y :f64] :f64`"
+
+    found: outsideParameters params
+    result: :nothing
+    if returns <> :nothing -> result: outsideType returns
+
+    ; (is it there? If not, Arturo will tell)
+    symbol: to :string symbol
+    switch empty? from_ -> discard foreign symbol [] :nothing
+                        -> discard foreign.from: from_ symbol [] :nothing
+    outsideAdd (to :string get code at_) found\0 (map found\1 't -> outsideType t) result
+        #[isC: true symbol: symbol types: found\1 returns: returns]
+    i + 3 - at_
+]
+
+; (there may be nothing left)
+outsideToken: function [code i][
+    if i < size code -> return get code i
+    arFail "there's something missing at the end"
+]
+
+; ask [n :integer] :integer, one after the other
+outsideGiven: function [written][
+    if 0 <> (size written) % 3 -> arFail "what's outside: its name, what it takes & what it gives back - e.g. [ask [n :integer] :integer]"
+    loop written [name_ params returns][
+        arState\name: to :string name_
+        found: arParameters params
+        result: :nothing
+        if returns <> :nothing -> result: arTypeFor returns
+        if blockType? result -> arFail "it can't give back a block - only a number"
+        outsideAdd arState\name found\0 found\1 result #[isC: false types: found\1 returns: result]
+    ]
+]
+
+outsideAdd: function [name_ names types result one][
+    arState\name: name_
+    if key? arState\functions name_ -> arFail "there are two of them"
+    set arState\functions name_ #[names: names types: types result: result]
+    set outsideOnes name_ one
+]
+
+;---------------------------
+; Calling them
+;---------------------------
+
+; (every program gets a new one of these)
+outsideProgram: function [][
+    p: arState\program
+    set p\signatures "ar.leave" @[:nothing [] false]
+    loop outsideOnes [name_ one][
+        found: get arState\functions name_
+        params: []
+        loop.with:'i found\types 't -> params: params ++ @[to :word ~"a|i|" t]
+        f: irFunction p (arInner name_) found\result params
+        f\linkage: "internal"
+        arState\f: f
+        arState\name: name_
+        switch one\isC -> outsideC p f found one
+                       -> outsideArturo p f name_ found one
+    ]
+]
+
+outsideC: function [p f found one][
+    types: []
+    given: []
+    loop.with:'i one\types 't [
+        v: outsideToC (irParam f i) t "`" ++ (get found\names i) ++ "`"
+        'given ++ @[v]
+        'types ++ @[v\1]
+    ]
+    returns: one\returns
+    if returns = :logical -> returns: :i8
+    irDeclare p one\symbol returns types
+    v: irCallPointer f @["@" ++ irQuoted one\symbol :pointer] returns types given
+    if null? v [
+        irReturn f null
+        return null
+    ]
+    irReturn f outsideFromC v one\returns
+    null
+]
+
+; C takes whole numbers for the others, too - as `foreign` does
+outsideArgument: function [word v t][
+    unless key? outsideOnes word -> return v
+    one: get outsideOnes word
+    if and? -> one\isC -> and? v\1 = :i64 t = :f64 -> return arConvert v t
+    v
+]
+
+; one of our values -> one of C's
+outsideToC: function [v t what][
+    f: arState\f
+    ; (a copy: whatever C does with it, Arturo wouldn't see it either)
+    if blockType? v\1 -> return blockNumbers irCall f "ar.copy" @[blockHeader v irConst 0]
+    if v\1 = :logical -> return outsideWide (irCast f "zext" v :i8) false
+    name_: outsideName t
+    if name_ = "f32" -> return irCast f "fptrunc" v :f32
+    if v\1 = :f64 -> return v
+
+    known: get outsideNumbers name_
+    tooBig: what ++ ": it doesn't fit in :" ++ outsideName t
+    if 64 = first known [
+        unless last known -> arStopIf (irCompare f "slt" v irConst 0) tooBig
+        return v
+    ]
+    short: irCast f "trunc" v irInteger first known
+    back: null
+    switch last known -> back: irCast f "sext" short :i64
+                      -> back: irCast f "zext" short :i64
+    arStopIf (irCompare f "ne" back v) tooBig
+    outsideWide short last known
+]
+
+; (a small one: C expects the rest of its 32 bits to be right, too)
+outsideWide: function [v signed][
+    written: irType v\1
+    if written = "i32" -> return v
+    switch signed -> written: written ++ " signext"
+                  -> written: written ++ " zeroext"
+    @[v\0 written]
+]
+
+outsideFromC: function [v t][
+    f: arState\f
+    if t = :logical -> return irCompare f "ne" v irConstAs :i8 0
+    name_: outsideName t
+    if name_ = "f32" -> return irCast f "fpext" v :f64
+    if in? name_ ["f64" "floating"] -> return @[v\0 :f64]
+
+    known: get outsideNumbers name_
+    v: @[v\0 irInteger first known]
+    if 64 = first known [
+        v: @[v\0 :i64]
+        unless last known -> arStopIf (irCompare f "slt" v irConst 0) "what it gave back doesn't fit in 64 bits"
+        return v
+    ]
+    if last known -> return irCast f "sext" v :i64
+    irCast f "zext" v :i64
+]
+
+; for these, there's a `callback` (see: `answering`, in entry.art)
+outsideArturo: function [p f name_ found one][
+    types: []
+    given: []
+    loop.with:'i found\types 't [
+        v: irParam f i
+        if t = :logical -> v: irCast f "zext" v :i64
+        switch blockType? t [
+            header: blockHeader v
+            given: given ++ @[blockNumbers header blockSize header]
+            'types ++ :pointer
+            'types ++ :i64
+        ][
+            'given ++ @[v]
+            'types ++ v\1
+        ]
+    ]
+    returns: :i64
+    if found\result = :f64 -> returns: :f64
+    irDeclare p ("ar.out." ++ name_) returns types
+    v: irCall f ("ar.out." ++ name_) given
+
+    ; (was there an error? Then, it's over: Arturo will throw it, once we're back)
+    stop: irLabel f "stop"
+    fine: irLabel f "fine"
+    irBranch f (irRaw f :logical "load i1, ptr @\"ar.failed\"") stop fine
+    irAt f stop
+    ignored: irCall f "ar.leave" []
+    irUnreachable f
+    irAt f fine
+    if found\result = :nothing -> v: null
+    if found\result = :logical -> v: irCompare f "ne" v irConst 0
+    irReturn f v
+]
+
+outsideRuntime: {
+    @"ar.failed" = internal global i1 false
+
+    define void @"ar.fail"() {
+        store i1 true, ptr @"ar.failed"
+        ret void
+    }
+
+    define internal void @"ar.leave"() noinline cold noreturn {
+        store i1 false, ptr @"ar.failed"
+        %start = load ptr, ptr @"ar.start"
+        call void @longjmp(ptr %start, i32 1)
+        unreachable
+    }
+}
