@@ -1,0 +1,240 @@
+;===============================================
+; Routines: written bit by bit, with plain operators
+;
+;   arturo tests/routine.art
+;===============================================
+
+import 'llvm!
+
+check: function [what :string ok :logical][
+    unless ok -> panic.unstyled ~"✘ |what|"
+    print ~"✔ |what|"
+]
+
+fails?: function [kind :errorKind words :string action :block][
+    err: try action
+    and? -> error? err
+         -> and? -> err\kind = kind
+                 -> contains? err\message words
+]
+
+demo: program 'demo!
+check "an empty one" "<program: >" = to :string demo
+
+;---------------------------
+; Operators
+;---------------------------
+
+f: demo\routine 'whole [a :i64 b :i64] :i64!
+a: f\param 'a!
+b: f\param 'b!
+f\give (((a + b) * a - b) / 3) + (a % 4) + (a\op 'srem b) + neg b
+
+f: demo\routine 'real [a :f64 b :f64] :f64!
+a: f\param 'a!
+b: f\param 'b!
+f\give ((a + b) * a - b) / (neg a) + 1
+
+f: demo\routine 'positive [a :u32 b :u32] :u32!
+a: f\param 'a!
+b: f\param 'b!
+f\give (a / b) + a\op 'urem b
+
+f: demo\routine 'mean [a :i64 b :i64] :f64!
+a: f\param 'a!
+b: f\param 'b!
+f\give (a + b) // 2
+
+f: demo\routine 'closer [a :i64] :i64!
+a: f\param 'a!
+f\give (a + 1) * a - 1
+
+loop #[below: '< above: '> same: '= other: '<> upto: '=< from_: '>=] [name sign][
+    f: demo\routine name [a :i64 b :i64] :logical!
+    a: f\param 'a!
+    f\give a\is sign f\param 'b
+
+    f: demo\routine name ++ "U" [a :u8 b :u8] :logical!
+    a: f\param 'a!
+    f\give a\is sign f\param 'b
+
+    f: demo\routine name ++ "F" [a :f64 b :f64] :logical!
+    a: f\param 'a!
+    f\give a\is sign f\param 'b
+]
+
+f: demo\routine 'casts [a :i64] :i64!
+a: f\param 'a!
+x: a\as :f32!
+x: x\as :f64!
+x: x * 1.5
+x: x\as :i32!
+x: x\as :i8!
+f\give x\as :i64
+
+f: demo\routine 'castsU [a :u8] :f64!
+a: f\param 'a!
+x: a\as :u64!
+f\give x\as :f64
+
+native: demo\run!
+
+check "inc & dec" 35 = native\closer 6
+check "signed" (native\whole 17 5) = do { a: 17 b: 5 (((a + b) * a - b) / 3) + (a % 4) + (a % b) + neg b }
+check "floating-point" (native\real 1.5 2.0) = do { a: 1.5 b: 2.0 ((a + b) * a - b) / (neg a) + 1 }
+check "unsigned" (native\positive 4000000000 7) = (4000000000 / 7) + 4000000000 % 7
+check "//" 3.5 = native\mean 3 4
+
+loop [
+    'below [true false false]
+    'above [false false true]
+    'same [false true false]
+    'other [true false true]
+    'upto [true true false]
+    'from_ [false true true]
+] [name expected][
+    name: to :string name
+    expected: @expected
+    signed: get native name
+    unsigned: get native name ++ "U"
+    real: get native name ++ "F"
+    check ~"is: |name|" and? -> expected = @[call 'signed @[neg 1 1] call 'signed [1 1] call 'signed @[1 neg 1]]
+                             -> and? -> expected = @[call 'unsigned [1 200] call 'unsigned [200 200] call 'unsigned [200 1]]
+                                     -> expected = @[call 'real [0.5 1.5] call 'real [1.5 1.5] call 'real [1.5 0.5]]
+]
+a: f\param 'a!
+check "is: what?" fails? llvmInvalid "how to compare" [ a\is '+ 2 ]
+
+check "as: signed" (neg 106) = native\casts 100
+check "as: unsigned" 200.0 = native\castsU 200
+
+;---------------------------
+; What goes where
+;---------------------------
+
+f: demo\routine 'fib [n :i64] :i64!
+n: f\param 'n!
+f\given n\is '< 2 $[] -> f\give n
+f\give (f\call 'fib @[n - 1]) + f\call 'fib @[n - 2]
+
+f: demo\routine 'biggest [a :i64 b :i64] :i64!
+a: f\param 'a!
+b: f\param 'b!
+f\either a\is '> b $[] -> f\give a
+                   $[] -> f\give b
+
+f: demo\routine 'sign [n :i64] :i64!
+n: f\param 'n!
+result: f\variable :i64 0!
+f\either n\is '< 0 $[] -> result\become neg 1
+                   $[] -> f\given n\is '> 0 $[] -> result\become 1
+f\give result
+
+f: demo\routine 'total [xs :pointer count :i64] :f64!
+xs: f\param.to: :f64 'xs!
+count: f\param 'count!
+i: f\variable :i64 0!
+sum_: f\variable :f64 0!
+f\repeat $[] -> i\is '< count
+         $[] [
+            sum_\become sum_ + xs\at i
+            i\become i + 1
+         ]
+f\give sum_
+
+f: demo\routine 'started [n :i64] :i64!
+a: f\variable :i64 42!
+b: f\variable :i64 a + f\param 'n!
+b\become b + a
+f\give b
+
+; (primes: a loop in a loop, & room of our own)
+f: demo\routine 'primes [upto :i64] :i64!
+upto: f\param 'upto!
+crossed: f\room :i8 upto + 1!
+i: f\variable :i64 0!
+f\repeat $[] -> i\is '=< upto
+         $[] [
+            crossed\put i 0
+            i\become i + 1
+         ]
+found: f\variable :i64 0!
+i\become 2
+f\repeat $[] -> i\is '=< upto $[] [
+    it_: crossed\at i!
+    f\given it_\is '= 0 $[] [
+        found\become found + 1
+        j: f\variable :i64 i + i!
+        f\repeat $[] -> j\is '=< upto $[] [
+            crossed\put j 1
+            j\become j + i
+        ]
+    ]
+    i\become i + 1
+]
+f\give found
+
+; (in a function: whatever it has, the code inside can use)
+writeClamp: function [to_ limit][
+    f: to_\routine 'clamp [n :i64] :i64!
+    n: f\param 'n!
+    most: limit * 2
+    f\given n\is '> most $[] -> f\give most
+    f\give n
+]
+writeClamp demo 50
+
+native: demo\run!
+check "written after `run`, & run again" 6765 = native\fib 20
+check "...& what was there, still is" 35 = native\closer 6
+check "either: both return" [7 9] = @[native\biggest 7 3 native\biggest 2 9]
+check "either: none does" (@[neg 1 0 1]) = @[native\sign neg 5 native\sign 0 native\sign 12]
+check "variable: what it starts with" 85 = native\started 1
+check "variable: it's in the code, too" contains? demo\ir "store i64 42"
+check "repeat: & what's in memory" 3.0 = native\total (to :binary [0 0 0 0 0 0 240 63 0 0 0 0 0 0 0 64]) 2
+check "repeat: in a repeat" 168 = native\primes 1000
+check "in a function" [100 30] = @[native\clamp 400 native\clamp 30]
+
+;---------------------------
+; Calling
+;---------------------------
+
+demo\uses 'strlen [:string] :i64
+demo\uses 'ask [:i64] :i64
+demo\uses 'puts [:string] :i32
+f: demo\routine 'size_ [] :i64!
+f\give f\call 'strlen @[f\text "hello"]
+
+f: demo\routine 'asks [n :i64] :i64!
+f\give f\call 'ask @[f\param 'n]
+
+f: demo\routine 'nothing_ [] :nothing!
+f\give null
+
+f: demo\routine 'inline_ [n :i64] :i64!
+f\call 'nothing_ []
+x: f\raw :i64 "call i64 @llvm.ctpop.i64(i64 255)"
+f\give x + f\number :i64 1
+
+native: demo\runWith #[ask: callback [n :i64] :i64 function [n][ n * 3 ]]!
+check "call: C" 5 = native\size_
+check "call: ours" 21 = native\asks 7
+check "raw" 9 = native\inline_ 0
+check "call: who?" fails? llvmInvalid "no function called `nobody`" [ f\call 'nobody [] ]
+
+;---------------------------
+; Mistakes
+;---------------------------
+
+demo\optimize
+check "still all there, optimized" 13 < size demo\functions
+check "a routine, as a string" "<routine: inline_>" = to :string f
+check "there's one already" error? try [ demo\routine 'fib [] :i64 ]
+f: demo\routine 'endless [] :i64!
+check "it has no end" error? try [ demo\run ]
+f\give 0
+check "...now it does" contains? demo\functions "endless"
+text_: program "define void @f() { ret void }"!
+check "already written" fails? llvmFailed "already written" [ text_\routine 'g [] :nothing ]
+demo\close
+check "closed" "<program: closed>" = to :string demo
