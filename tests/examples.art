@@ -10,6 +10,7 @@ expected: #[
     "hello.art": "=> ./hello"
     "fib.art": ""
     "brainfuck.art": "Hello World!"
+    "mandelbrot.art": "ms"
     "language.art": "=> 28.0"
 ]
 

@@ -1,0 +1,42 @@
+; The Mandelbrot set, in the terminal - & how long it takes: the very same
+; code, as it is & compiled
+;
+;   arturo examples/mandelbrot.art
+
+import "llvm/compiled"!
+
+code: [
+    ; how many steps, before it's gone?
+    steps: function [cx :floating cy :floating most :integer][
+        x: 0.0
+        y: 0.0
+        loop 1..most 'i [
+            x2: x * x
+            y2: y * y
+            if (x2 + y2) > 4 -> return i
+            y: cy + 2 * x * y
+            x: cx + x2 - y2
+        ]
+        0
+    ]
+]
+
+; (a lighter character, the sooner it's gone)
+draw: function [steps :function][
+    shades: " .:-=+*%#"
+    lines: map (neg 12)..12 'row ->
+        join map (neg 50)..22 'column [
+            n: steps column // 25.0 row // 10.0 1000
+            (zero? n)? -> "@" -> to :string shades\[min @[8 n / 2]]
+        ]
+    join.with: "\n" lines
+]
+
+do code
+native: compiled code!
+
+picture: ""
+slow: benchmark.get [ picture: draw var 'steps ]
+fast: benchmark.get [ picture: draw get native "steps" ]
+print picture
+print ["\nas it is:" slow "\ncompiled:" fast]
