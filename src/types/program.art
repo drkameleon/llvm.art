@@ -337,9 +337,11 @@ define :program [
         t: \llvm\globalGetValueType f
         returns: \typeOf \llvm\getReturnType t
         types: []
+        names: []
         param: \llvm\getFirstParam f
         while [not? null? param][
             'types ++ \typeOf \llvm\typeOf param
+            'names ++ \nameOf param
             param: \llvm\getNextParam param
         ]
 
@@ -358,7 +360,7 @@ define :program [
                 throw.as: llvmFailed ~"`|name|` can't be called from here: it takes - or gives back - more than numbers & pointers"
             ]
 
-        params: flatten.once map.with:'i types 'one -> @[to :word ~"a|i|" one]
+        params: flatten.once map.with:'i types 'one -> @[to :word (empty? names\[i])? -> ~"a|i|" -> names\[i] one]
         foreign address params returns
     ]
 
