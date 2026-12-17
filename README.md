@@ -36,7 +36,7 @@
 
 Four things, one on top of the other:
 
-- it **compiles plain Arturo functions** - numbers only, for now: the same code, the same results & up to a hundred times faster
+- it **compiles plain Arturo functions** - with numbers & blocks of them: the same code, the same results & up to a hundred times faster
 - it **writes LLVM IR** - any of it. LLVM itself isn't needed for that: it's just text
 - it takes that text & **optimizes it, runs it right away** - as if it was any other Arturo function - or makes object files & executables out of it
 - it gives you **LLVM's own C API** - all of it, for any version from 18 on - for whatever else you may need
@@ -132,6 +132,7 @@ Anything else LLVM has, can be written as it is:
 ```arturo
 v: irRaw f :i64 "call i64 asm \"rdtsc\", \"=A\"()"
 irLine p "@answer = thread_local global i32 42"
+irNote p "!{!\"metadata\"}"       ; => "!0": how to refer to it
 f\attributes: "nounwind alwaysinline"
 f\linkage: "internal"
 ```
@@ -237,12 +238,36 @@ print native\fib 32             ; 2178309
 
 **The same result as always - or an error.** Never something else: e.g. the machine's integers have 64 bits & then start over; here, that's an error (Arturo would go on with a big number).
 
-- **values**: `:integer`, `:floating` & `:logical`. Parameters need a type; for everything else, it's found out
+- **values**: `:integer`, `:floating`, `:logical` & blocks of numbers (below). Parameters need a type; for everything else, it's found out
 - **functions** may call themselves & each other - but nothing from outside the block
-- **code**: `if` `unless` `switch` `(x)? -> a -> b` `while` `loop a..b` (& `.with`) `break` `continue` `return`, `x: ...`, `inc 'x`, `'x + 1`
+- **code**: `if` `unless` `switch` `(x)? -> a -> b` `while` `loop a..b` `loop xs` (& `.with`) `break` `continue` `return`, `x: ...`, `inc 'x`, `'x + 1`
 - **words**: the operators (& their names), `and? or? xor? not?`, `neg inc dec abs zero? positive? negative? even? odd?`, `floor ceil round sqrt exp ln sin cos tan` (& co.), `and or xor not shl shr`, `to :integer` `to :floating`, `pi` `epsilon`
 
 Anything else? You'll know when it's being compiled, not when it's called.
+
+**Blocks** have just one kind of number in them, & their type says which:
+
+```arturo
+native: compiled [
+    smooth: function [given [:floating] times :integer][
+        xs: new given
+        loop 1..times 't [
+            loop 1..(size xs) - 2 'i ->
+                xs\[i]: (xs\[i - 1] + xs\[i] + xs\[i + 1]) // 3
+        ]
+        xs
+    ]
+]!
+
+print native\smooth [0.0 0.0 9.0 0.0 0.0] 1     ; 0.0 3.0 4.0 1.3333333333333333 0.0
+```
+
+- **making them**: `[1 2 3]` `@[a b]` `@a..b` `[]` `array.of: n x` `new xs` `xs ++ x` `xs ++ ys`
+- **looking into them**: `xs\0` `xs\[i]` `get` `first` `last` `size` `empty?` - past the end? It's an error
+- **changing them**: `xs\[i]: x` `set` `'xs ++ x` - but not those that were given to us: start with a `new` one
+- **all at once**: `loop` `map` `select` `filter` `fold` (& `.seed`) `sum` `product` `max` `min` - `map` & co. take a range, too
+
+What you pass - & what you get - is a copy. So, it makes sense when there's some real work to do: for a plain `sum`, Arturo's own is faster.
 
 #### LLVM, as it is
 
@@ -269,6 +294,7 @@ Every function in LLVM's C headers is there, under the same name - without the `
 - [fib.art](examples/fib.art): the same function, in Arturo & compiled - and how long each one takes
 - [brainfuck.art](examples/brainfuck.art): a real compiler, in a page
 - [mandelbrot.art](examples/mandelbrot.art): the same code, as it is & compiled
+- [primes.art](examples/primes.art): the same, with blocks of numbers
 - [language.art](examples/language.art): a small language - from its code to machine code, in a few lines
 
 ### Testing
