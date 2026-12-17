@@ -135,12 +135,20 @@ export module [
             irLine written \outer name_ found
 
         problems: map arState\problems 'one -> replace one "arPower: `*`" "`^`"
+
+        ; (what's inside, stays inside)
+        loop keys arState\functions 'name_ [
+            inner: get written\functions arInner name_
+            inner\linkage: "internal"
+        ]
+
         made: program written!
         discard made\optimizeWith level
-        made\runWith #[
+        native: made\runWith #[
             "ar.wrong": callback [why :i64] :nothing function.import:[problems] [why][
                 throw.as: arithmeticError get problems why
             ]
         ]
+        remove.key native "arPower"
     ]
 ]

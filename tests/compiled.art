@@ -177,6 +177,7 @@ check "too deep" fails? arithmeticError "too many times" [ native\endless 1 ]
 check "without a result" fails? arithmeticError "without giving anything back" [ native\maybe 0 ]
 check "...with one" 5 = native\maybe 5
 check "& everything still works" 7 = native\plus 3 4
+check "only what's been asked for" ["one"] = keys compiled [one: function [][ 1 ]]
 
 ;---------------------------
 ; What it can't do
