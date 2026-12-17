@@ -1,0 +1,199 @@
+;===============================================
+; Every instruction: is it what LLVM wants?
+; - & does it do what it should?
+;
+;   arturo tests/instructions.art
+;===============================================
+
+import 'llvm!
+import "llvm/native"!
+
+check: function [what :string ok :logical][
+    unless ok -> panic.unstyled ~"✘ |what|"
+    print ~"✔ |what|"
+]
+
+; what LLVM had to say
+told: function [message][
+    text: to :string message
+    llvm\disposeMessage message
+    text
+]
+
+; LLVM's own version of a program: read & checked
+context: llvm\contextCreate
+read?: function [p][
+    code: irCode p
+    buffer: llvm\createMemoryBufferWithMemoryRangeCopy code size to :binary code "test"
+    module_: null
+    message: null
+    unless zero? llvm\parseIRInContext context buffer 'module_ 'message ->
+        panic.unstyled (told message) ++ "\n" ++ code
+    unless zero? llvm\verifyModule module_ llvm\verifierFailureAction\returnStatus 'message ->
+        panic.unstyled (told message) ++ "\n" ++ code
+    module_
+]
+
+; [opcode => how many] - the ones it has
+seen: []
+count: function [module_][
+    f: llvm\getFirstFunction module_
+    while [not? null? f][
+        b: llvm\getFirstBasicBlock f
+        while [not? null? b][
+            i: llvm\getFirstInstruction b
+            while [not? null? i][
+                'seen ++ llvm\getInstructionOpcode i
+                i: llvm\getNextInstruction i
+            ]
+            b: llvm\getNextBasicBlock b
+        ]
+        f: llvm\getNextFunction f
+    ]
+]
+
+;---------------------------
+; All of them
+;---------------------------
+
+p: irProgram "instructions"
+
+; (a function with a, b - & one that's the sum of everything
+; we've tried: so that nothing looks useless)
+trying: function [name :string t action :block][
+    f: irFunction p name :nothing @['a t 'b t]
+    a: irParam f 'a
+    b: irParam f 'b
+    do action
+    if f\open -> irReturn f null
+]
+
+trying "integers" :i64 [
+    loop ["add" "sub nsw" "mul nuw nsw" "udiv" "sdiv exact" "urem" "srem" "shl" "lshr" "ashr" "and" "or" "xor"] 'op ->
+        discard irBinary f op a b
+    loop irComparisons 'op -> discard irCompare f op a b
+    discard irUnary f "freeze" a
+]
+trying "floats" :f32 [
+    loop ["fadd" "fsub fast" "fmul nnan" "fdiv" "frem"] 'op -> discard irBinary f op a b
+    loop irFloatComparisons 'op -> discard irCompare f op a b
+    discard irCompare f "fast olt" a b
+    discard irUnary f "fneg fast" a
+]
+trying "vectors" irVector 4 :i32 [
+    discard irBinary f "add" a irConstAs irVector 4 :i32 [1 2 3 4]
+    c: irCompare f "slt" a b
+    discard irSelect f c a b
+    discard irInsert f a irExtract f a 2 0
+    discard irExtract f a irConst 1
+    discard irShuffle f a b [0 4 1 5 2 6]
+]
+trying "any vector" "<vscale x 2 x double>" [
+    discard irSelect f irCompare f "olt" a b a b
+]
+trying "conversions" :i64 [
+    small: irCast f "trunc" a :i8
+    discard irCast f "zext nneg" small :i32
+    discard irCast f "sext" small :i32
+    x: irCast f "sitofp" a :f64
+    discard irCast f "uitofp" a :f64
+    y: irCast f "fptrunc" x :f32
+    discard irCast f "fpext" y :f64
+    discard irCast f "fptosi" x :i32
+    discard irCast f "fptoui" x :i32
+    q: irCast f "inttoptr" a :pointer
+    discard irCast f "ptrtoint" q :i64
+    discard irCast f "addrspacecast" q "ptr addrspace(1)"
+    discard irCast f "bitcast" a :f64
+    if llvm\major >= 22 -> discard irCast f "ptrtoaddr" q :i64
+]
+
+point: irStruct p "point" [x :f64 y [4 :i32]]
+trying "memory" :i64 [
+    v: irVariable f point
+    irStore f irConst 1.5 irField f v 'x
+    irStore f irConstAs :i32 2 irItem f irField f v 'y a
+    many: irAllocate f :i32 a
+    discard irLoad f irOffset f many b
+    whole: irLoad f v
+    whole: irInsert f whole irConst 2.5 'x
+    discard irExtract f whole 'x
+    discard irExtract f irExtract f whole 'y 3
+    n: irVariable f :i64
+    discard irAtomic f "add" n a "seq_cst"
+    discard irExtract f irExchange f n a b "seq_cst" 1
+    irFence f "acquire"
+]
+
+trying "blocks" :i64 [
+    one: irLabel f "one"
+    two: irLabel f "two"
+    three: irLabel f "three"
+    four: irLabel f "four"
+    irSwitch f a four @[1 one 2 two]
+    irAt f one
+    irJump f three
+    irAt f two
+    irBranch f irCompare f "eq" a b three four
+    irAt f three
+    n: irPhi f :i64 @[a one]
+    irFrom f n b two
+    irReturn f null
+    irAt f four
+    irUnreachable f
+]
+
+irDeclare p "mayThrow" :i64 [:i64]
+irDeclare p "__gxx_personality_v0" :i32 [...]
+trying "exceptions" :i64 [
+    f\attributes: {personality ptr @"__gxx_personality_v0"}
+    fine: irLabel f "fine"
+    thrown: irLabel f "thrown"
+    discard irInvoke f "mayThrow" @[a] fine thrown
+    irAt f fine
+    irReturn f null
+    irAt f thrown
+    irResume f irLanding f [:pointer :i32] "cleanup"
+]
+
+f: irFunction p "variadic" :i64 [n :i64 ...]
+discard irVariadic f irVariable f :pointer :i64
+called: irCallPointer f irAddress p "mayThrow" :i64 [:i64] @[irParam f 'n]
+irReturn f called
+
+; (those there are no words for: as they are)
+f: irFunction p "raw" :nothing [where :pointer n :i32]
+f\attributes: {personality ptr @"__CxxFrameHandler3"}
+irDeclare p "__CxxFrameHandler3" :i32 [...]
+irDeclare p "nothing" :nothing []
+irEnd f {indirectbr ptr %"where", [label %asm, label %windows]}
+irAt f "asm"
+irEnd f {callbr void asm "", "r,!i"(i32 %"n") to label %windows [label %done]}
+irAt f "windows"
+irEnd f "invoke void @nothing() to label %done unwind label %dispatch"
+irAt f "dispatch"
+discard irResult f "token" "catchswitch within none [label %handler] unwind label %cleanup"
+f\open: false
+switch_: last split.by:" = " first split.words last f\code
+irAt f "handler"
+pad: irRaw f "token" ~"catchpad within |switch_| [ptr null, i32 64, ptr null]"
+irEnd f ~"catchret from |pad\0| to label %done"
+irAt f "cleanup"
+pad: irRaw f "token" "cleanuppad within none []"
+irEnd f ~"cleanupret from |pad\0| unwind to caller"
+irAt f "done"
+irReturn f null
+
+all: read? p
+check "LLVM is fine with all of them" true
+count all
+; (those that this version doesn't know: they came later - or they're gone)
+unknown: ["userOp1" "userOp2"]
+'unknown ++ (llvm\major < 23)? -> ["uncondBr" "condBr"] -> ["br"]
+if llvm\major < 22 -> 'unknown ++ "ptrToAddr"
+
+missing: select keys llvm\opcode 'name ->
+    not? or? contains? unknown name
+             contains? seen llvm\opcode\[name]
+unless empty? missing -> print ["missing:" missing]
+check ~"...all |size unique seen| there are" empty? missing
