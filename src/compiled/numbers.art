@@ -13,6 +13,7 @@
 ; of them - are all we have: so, it's mostly a no
 
 import relative "blocks/entry.art"!
+import relative "outside.art"!
 
 compiledFailed: to :errorKind "Can't Compile"
 
@@ -42,7 +43,12 @@ arStart: function [name_][
 arNewVariable: function [word t][ blockVariable word t ]
 arResult: function [types][ blockResult types ]
 arEnded: function [][ arStop "it ended, without giving anything back" ]
-arOutside: function [][ blockProgram ]
+arOutside: function [][
+    blockProgram
+    outsideProgram
+]
+arOtherDefinition: function [code_ at_][ outsideDefinition code_ at_ ]
+arOtherArgument: function [word v t][ outsideArgument word v t ]
 
 arUntyped: function [name_][
     arFail "what type is `" ++ name_ ++ "`? e.g. [" ++ name_ ++ " :integer]"

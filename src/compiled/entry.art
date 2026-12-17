@@ -74,6 +74,9 @@ export module [
         }
     ]
 
+    ; (its name may be taken, e.g. by a function of C)
+    outside: method [name_][ "ar.for." ++ name_ ]
+
     ; the function Arturo calls: it's here that we come back, if needed
     ; (it may have been called by another one, that called Arturo: so,
     ; whatever was there has to go back there)
@@ -121,7 +124,7 @@ export module [
             t: "ptr"
         ]
         ~{
-            define |t| @"|name_|"(|given|) {
+            define |t| @"|\outside name_|"(|given|) {
                 %ar.before = load ptr, ptr @"ar.start"
                 %ar.deeper = load ptr, ptr @"ar.deepest"
                 %ar.others = load ptr, ptr @"ar.blocks"
@@ -192,6 +195,84 @@ export module [
         ]
     ]
 
+    ; a function of Arturo's, by that name
+    found: method [name_][
+        unless set? name_ ->
+            throw.as: compiledFailed ~"there's no function called `|name_|`"
+        action: var name_
+        unless function? var 'action ->
+            throw.as: compiledFailed ~"`|name_|` isn't a function"
+        var 'action
+    ]
+
+    ; ...called from native code: a `callback`. If there's an error, that code
+    ; has to know: it should be over by then - not whenever it likes
+    ; (what we call sees our variables, too: so, they end in `_`)
+    answering: method [name_ action one later][
+        words: []
+        params: []
+        loop.with:'i one\types 't [
+            word: to :word ~"a|i|_"
+            'words ++ word
+            switch blockType? t [
+                many: to :word ~"n|i|_"
+                'words ++ many
+                params: params ++ @[word :pointer many :i64]
+            ][
+                params: params ++ @[word (t = :f64)? -> :f64 -> :i64]
+            ]
+        ]
+        [action_ types_ words_ later_]: @[var 'action one\types words later]
+        returns_: one\returns
+        calling_: ~"`|name_|`"
+        answer_: function.import: [action_ types_ words_ later_ returns_ calling_] words [
+            result_: try [
+                got_: @words_
+                given_: []
+                loop types_ 't_ [
+                    v_: first got_
+                    got_: drop got_
+                    if t_ = :logical -> v_: v_ <> 0
+                    if blockType? t_ [
+                        v_: (zero? first got_)? -> [] -> to @[first got_ blockItem t_] v_
+                        got_: drop got_
+                    ]
+                    'given_ ++ @[v_]
+                ]
+                before_: map given_ 'one_ -> new one_
+                ; (it may give back nothing at all)
+                answered_: @[call 'action_ given_]
+                answered_: (empty? answered_)? -> null -> last answered_
+                unless given_ = before_ ->
+                    throw.as: typeError calling_ ++ " changed the block it's been given: from here, it's only a copy"
+                case returns_ [
+                    :nothing -> 0
+                    :logical [
+                        unless logical? answered_ -> throw.as: typeError calling_ ++ " should give back a :logical"
+                        (answered_)? -> 1 -> 0
+                    ]
+                    :f64 [
+                        unless or? integer? answered_ floating? answered_ -> throw.as: typeError calling_ ++ " should give back a :floating"
+                        to :floating answered_
+                    ]
+                    any [
+                        unless integer? answered_ -> throw.as: typeError calling_ ++ " should give back an :integer"
+                        unless and? answered_ =< 9223372036854775807 answered_ >= neg 9223372036854775807 ->
+                            throw.as: arithmeticError calling_ ++ ": what it gives back doesn't fit in 64 bits"
+                        answered_
+                    ]
+                ]
+            ]
+            if error? result_ [
+                failing_: get later_ 'fail
+                call 'failing_ []
+                throw result_
+            ]
+            result_
+        ]
+        callback params (returns_ = :f64)? -> :f64 -> :i64 var 'answer_
+    ]
+
     ; how far down the stack they can go
     ; (Windows has the smallest one: 1MB in all)
     depth: method [][ 524288 ]
@@ -200,6 +281,7 @@ export module [
         ;; description: « make native functions, out of plain Arturo ones - numbers only. They can call each other, & what they give back is found out on its own
         ;; options: [
         ;;      level: :integer « how hard to try, for code that's fast: from 0 to 3 (default: 2)
+        ;;      with: :block « functions of Arturo that they may call: name, what it takes & what it gives back
         ;; ]
         ;; returns: :dictionary
         ;; example: {
@@ -210,31 +292,47 @@ export module [
         ;;          ]
         ;;      ]!
         ;;      print native\fib 32         ; => 2178309
+        ;;
+        ;;      ask: function [n][ to :integer input ~"|n|? " ]
+        ;;      native: compiled.with: [ask [n :integer] :integer] [
+        ;;          asked: function [times :integer][ sum map 1..times 'i -> ask i ]
+        ;;      ]!
         ;; }
-        level: (attr 'level) ?? 2
+        [level outside]: @[(attr 'level) ?? 2, (attr 'with) ?? []]
+        theirs: #[]
+        loop outside [name_ params returns] ->
+            set theirs to :string name_ \found to :literal name_
+        outsideOnes: #[]
+        outsideLibraries: #[]
+
         arState\functions: #[]
         arState\problems: new blockProblems
         blockKinds: #[]
         arState\calls: []
 
+        outsideGiven outside
         written: arCompile \always ++ code
         irLine written \stopping
         irLine written blockRuntime
+        irLine written outsideRuntime
+        ours: #[]
         loop arState\functions [name_ found] ->
+            unless key? outsideOnes name_ -> set ours name_ found
+        loop ours [name_ found] ->
             irLine written \outer name_ found
 
         problems: map arState\problems 'one -> replace one "arPower: `*`" "`^`"
 
         ; (what's inside, stays inside)
-        loop arState\functions [name_ found][
+        loop ours [name_ found][
             inner: get written\functions arInner name_
             inner\linkage: "internal"
-            set written\signatures name_ \signature found
+            set written\signatures \outside name_ \signature found
         ]
 
         made: program written!
         discard made\optimizeWith level
-        native: made\runWith #[
+        given: #[
             "ar.wrong": callback [why :i64] :nothing function.import:[problems] [why][
                 problem: get problems why
                 kind: arithmeticError
@@ -242,8 +340,15 @@ export module [
                 throw.as: kind problem
             ]
         ]
-        loop arState\functions [name_ found] ->
-            set native name_ \callable found native name_
-        remove.key remove.key remove.key native "arPower" "ar.size" "ar.release"
+        later: #[fail: null]
+        loop theirs [name_ action] ->
+            set given "ar.out." ++ name_ \answering name_ action outsideOnes\[name_] later
+
+        native: made\runWith.from: (keys outsideLibraries) given
+        later\fail: get native "ar.fail"
+        result: #[]
+        loop ours [name_ found] ->
+            unless name_ = "arPower" -> set result name_ \callable found native \outside name_
+        result
     ]
 ]
