@@ -38,7 +38,17 @@ loop ["TargetInfo" "Target" "TargetMC" "AsmPrinter" "AsmParser"] 'part ->
 triple: told llvm\getDefaultTargetTriple
 check "there's a target for this machine" not? empty? triple
 
-context: llvm\contextCreate
+; (what the JIT wants: since LLVM 21, it's the other way around)
+context: null
+shared: null
+switch llvm\major < 21 [
+    shared: llvm\orcCreateNewThreadSafeContext
+    context: llvm\orcThreadSafeContextGetContext shared
+][
+    context: llvm\contextCreate
+    shared: llvm\orcCreateNewThreadSafeContextFromLLVMContext context
+]
+
 module_: llvm\moduleCreateWithNameInContext "by hand" context
 i64: llvm\int64TypeInContext context
 f: llvm\addFunction module_ "area" llvm\functionType i64 @[i64 i64] 2 0
@@ -141,19 +151,8 @@ delete object
 jit: null
 fine llvm\orcCreateLLJIT 'jit null
 main: llvm\orcLLJITGetMainJITDylib jit
-shared: (llvm\major < 21)? [llvm\orcCreateNewThreadSafeContext]
-                           [llvm\orcCreateNewThreadSafeContextFromLLVMContext context]
-
-; (a context of its own? Then, whatever's in there has to be read again)
-ready: function [module_][
-    if llvm\major >= 21 -> return llvm\orcCreateNewThreadSafeModule module_ shared
-    code: told llvm\printModuleToString module_
-    buffer: llvm\createMemoryBufferWithMemoryRangeCopy code size to :binary code "again"
-    again: null
-    discard llvm\parseIRInContext llvm\orcThreadSafeContextGetContext shared buffer 'again 'message
-    llvm\orcCreateNewThreadSafeModule again shared
-]
-loop @[module_ text] 'one -> fine llvm\orcLLJITAddLLVMIRModule jit main ready one
+loop @[module_ text] 'one ->
+    fine llvm\orcLLJITAddLLVMIRModule jit main llvm\orcCreateNewThreadSafeModule one shared
 
 address: function [name][
     found: null
