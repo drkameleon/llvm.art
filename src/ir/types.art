@@ -1,0 +1,172 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/ir/types.art
+;===============================================
+
+; A type is one of Arturo's native ones - the very
+; same that `foreign` & `define` take - or, for
+; whatever they can't say, LLVM's own: as a string
+;
+;   :i32  :f64  :pointer        a number, a pointer...
+;   [4 :i32]                    an array
+;   [:i32 :f64]                 a struct
+;   [x :i32 y :i32]             ...with names
+;   "i128"  "<4 x float>"       as it is in LLVM
+
+irNames: #[
+    i8: "i8"            i16: "i16"          i32: "i32"          i64: "i64"
+    u8: "i8"            u16: "i16"          u32: "i32"          u64: "i64"
+    cint: "i32"         cuint: "i32"        csize: "i64"        integer: "i64"
+    f32: "float"        f64: "double"       floating: "double"
+    logical: "i1"       pointer: "ptr"      string: "ptr"       nothing: "void"
+]
+
+irFloats: ["half" "bfloat" "float" "double" "fp128" "x86_fp80" "ppc_fp128"]
+
+irFail: function [message :string][
+    panic "ir: " ++ message
+]
+
+; :i32 -> "i32", [4 :i32] -> "[4 x i32]"
+irType: function [t][
+    if (type t) = :string -> return t
+    if (type t) = :block -> return irTypeOfMany t
+    name: ~"|t|"
+    if prefix? name ":" -> name: slice name 1 (size name) - 1
+    unless key? irNames name -> irFail "there's no such type, in LLVM: " ++ name
+    get irNames name
+]
+
+irTypeOfMany: function [t][
+    members: irMembers t
+    if empty? members -> return "{}"
+    if (type first members) = :integer [
+        count: first members
+        each: irType last members
+        return ~"[|count| x |each|]"
+    ]
+    inside: join.with:", " map members 'one -> irType one
+    "{ " ++ inside ++ " }"
+]
+
+; [x :i32 y :i32] -> [:i32 :i32]
+irMembers: function [t][
+    select t 'one -> not? in? type one [:word :literal]
+]
+
+; an integer of any size
+irInteger: function [bits :integer][
+    ~"i|bits|"
+]
+
+; many numbers - as if they were just one
+irVector: function [count :integer t][
+    each: irType t
+    ~"<|count| x |each|>"
+]
+
+;---------------------------
+; Looking into them
+;---------------------------
+
+irVector?: function [written :string][
+    and? (prefix? written "<") not? prefix? written "<{"
+]
+
+irArray?: function [written :string][
+    prefix? written "["
+]
+
+; "<4 x float>" -> "float" (& "float" is still "float")
+irScalar: function [written :string][
+    unless irVector? written -> return written
+    irRepeated written
+]
+
+irFloat?: function [written :string][
+    in? (irScalar written) irFloats
+]
+
+; "[4 x [2 x i32]]" -> "[2 x i32]"
+irRepeated: function [written :string][
+    parts: split.by:" x " slice written 1 (size written) - 2
+    start: 1
+    if (first parts) = "vscale" -> start: 2
+    join.with:" x " slice parts start (size parts) - 1
+]
+
+; "{ i32, [2 x { i8, i8 }] }" -> ["i32" "[2 x { i8, i8 }]"]
+irSeparated: function [written :string][
+    found: []
+    current: ""
+    depth: 0
+    i: 0
+    while [i < size written][
+        letter: slice written i i
+        if in? letter "}])>" -> depth: depth - 1
+        ends: and? (letter = ",") depth = 1
+        if ends [
+            'found ++ strip current
+            current: ""
+        ]
+        unless or? ends depth = 0 -> current: current ++ letter
+        if in? letter "{[(<" -> depth: depth + 1
+        i: i + 1
+    ]
+    'found ++ strip current
+    found
+]
+
+; a struct we've given a name to -> what's in there
+irResolved: function [types t][
+    if (type t) = :string [
+        if key? types t -> return get types t
+    ]
+    t
+]
+
+; which member is it? (a number - or its name, in [x :i32 y :i32])
+irPosition: function [types t which][
+    if (type which) = :integer -> return which
+    wanted: to :string which
+    i: 0
+    found: null
+    inside: irResolved types t
+    if (type inside) = :block [
+        loop inside 'one [
+            switch in? type one [:word :literal] [
+                if (to :string one) = wanted -> found: i
+            ][
+                i: i + 1
+            ]
+        ]
+    ]
+    if null? found -> irFail "there's no `" ++ wanted ++ "` in " ++ irType t
+    found
+]
+
+; what's the type of the one at that position?
+irMember: function [types t position :integer][
+    inside: irResolved types t
+    members: []
+    if (type inside) = :block [
+        members: irMembers inside
+        unless empty? members [
+            if (type first members) = :integer -> return last members
+        ]
+    ]
+    written: irType inside
+    if (type inside) <> :block [
+        if or? (irArray? written) irVector? written -> return irRepeated written
+        if in? "{" written -> members: irSeparated written
+    ]
+    if or? (position < 0) position >= size members ->
+        irFail "there's nothing at position " ++ (to :string position) ++ " of " ++ written
+    get members position
+]
