@@ -1,0 +1,34 @@
+; An executable, from scratch: no libLLVM - just text & `clang`
+;
+;   arturo examples/hello.art
+;   ./hello
+
+import 'llvm!
+
+p: irProgram "hello"
+irDeclare p "printf" :i32 [:pointer ...]
+
+; fib: the usual one
+fib: irFunction p "fib" :i64 [n :i64]
+n: irParam fib 'n
+small: irLabel fib "small"
+big: irLabel fib "big"
+
+irBranch fib irCompare fib "slt" n irConst 2 small big
+irAt fib small
+irReturn fib n
+irAt fib big
+before: irCall fib "fib" @[irBinary fib "sub" n irConst 1]
+beforeThat: irCall fib "fib" @[irBinary fib "sub" n irConst 2]
+irReturn fib irBinary fib "add" before beforeThat
+
+; ...& what runs first
+main: irFunction p "main" :i32 []
+result: irCall main "fib" @[irConst 32]
+discard irCall main "printf" @[irText p "fib 32 = %lld\n" result]
+irReturn main irConstAs :i32 0
+
+print irCode p
+
+problem: irBuild p "hello" []
+print (empty? problem)? -> "=> ./hello" -> problem
