@@ -1,0 +1,97 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/ir/debug.art
+;===============================================
+
+; Where it all comes from: so that a debugger can show our own code -
+; whatever language that is
+
+; the file that's being compiled: for all the functions that come next
+; (more files? Again, before the functions of each one of them)
+;   irSource p "demo.toy" "/home/me"
+irSource: function [p file :string folder :string][
+    written: "!" ++ ~{DIFile(filename: |irQuoted file|, directory: |irQuoted folder|)}
+    known: index p\notes written
+    switch null? known -> p\source: irNote p written
+                       -> p\source: "!" ++ to :string known
+
+    if null? p\unit [
+        p\unit: irNote p ~{distinct !DICompileUnit(language: DW_LANG_C, file: |p\source|, producer: "llvm.art", isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)}
+        version_: irNote p "!{i32 2, !\"Debug Info Version\", i32 3}"
+        dwarf: irNote p "!{i32 7, !\"Dwarf Version\", i32 4}"
+        irLine p ~"!llvm.dbg.cu = !{|p\unit|}"
+        irLine p ~"!llvm.module.flags = !{|version_|, |dwarf|}"
+        set p\declared "llvm.dbg.declare" "declare void @llvm.dbg.declare(metadata, metadata, metadata)"
+    ]
+]
+
+; from now on, whatever we write comes from there (the first one: that's where
+; the function is). If there's no source, nothing happens
+;   irPlace f 3 12
+irPlace: function [f line :integer column :integer][
+    unless null? f\scope [
+        if zero? f\line -> f\line: line
+        f\now: line
+        f\place: ~", !dbg !DILocation(line: |line|, column: |column|, scope: |f\scope|)"
+    ]
+]
+
+; a variable that a debugger should know about (p: where it is)
+;   irWatch f "x" p
+irWatch: function [f name :string p][
+    unless null? f\scope [
+        t: irPointed p
+        which: ""
+        i: index f\names name
+        unless null? i -> which: ~"arg: |i + 1|, "
+        what: "!" ++ ~{DILocalVariable(name: |irQuoted name|, |which|scope: |f\scope|, file: |f\source|, line: |f\now|, type: |irDescribed t|)}
+        irEmit f ~"call void @llvm.dbg.declare(metadata ptr |p\0|, metadata |what|, metadata !DIExpression())"
+    ]
+]
+
+;---------------------------
+; What a debugger has to know
+;---------------------------
+
+; (`{!...}` means something else, in Arturo: so, the `!` goes on its own)
+
+; (called once there's a function: before anything goes in there)
+irTraced: function [p f][
+    unless null? p\source [
+        f\source: p\source
+        f\scope: irNote p ""
+        f\place: ~", !dbg !DILocation(line: 0, scope: |f\scope|)"
+    ]
+]
+
+; (called at the end: by then, we know where each one of them is)
+irTraces: function [p][
+    loop p\functions [name f] ->
+        unless null? f\scope -> set p\notes (to :integer slice f\scope 1 (size f\scope) - 1)
+            ~{distinct !DISubprogram(name: |irQuoted name|, scope: |f\source|, file: |f\source|, line: |f\line|, type: !DISubroutineType(types: !{null}), scopeLine: |f\line|, spFlags: DISPFlagDefinition, unit: |p\unit|)}
+]
+
+irDescribed: function [t][
+    if t = :string -> return ~"!DIDerivedType(tag: DW_TAG_pointer_type, baseType: |irDescribed :char|, size: 64)"
+    written: irType t
+    if written = "ptr" -> return "!DIDerivedType(tag: DW_TAG_pointer_type, baseType: null, size: 64)"
+    if t = :char -> return "!" ++ {DIBasicType(name: "char", size: 8, encoding: DW_ATE_signed_char)}
+    if written = "i1" -> return "!" ++ {DIBasicType(name: "logical", size: 8, encoding: DW_ATE_boolean)}
+    if written = "double" -> return "!" ++ {DIBasicType(name: "f64", size: 64, encoding: DW_ATE_float)}
+    if written = "float" -> return "!" ++ {DIBasicType(name: "f32", size: 32, encoding: DW_ATE_float)}
+
+    called: to :string t
+    if prefix? called ":" -> called: slice called 1 (size called) - 1
+    if in? written ["i8" "i16" "i32" "i64"] [
+        encoding: "DW_ATE_signed"
+        if in? called ["u8" "u16" "u32" "u64" "cuint" "csize"] -> encoding: "DW_ATE_unsigned"
+        return "!" ++ ~{DIBasicType(name: |irQuoted called|, size: |slice written 1 (size written) - 1|, encoding: |encoding|)}
+    ]
+    "!" ++ ~{DIBasicType(tag: DW_TAG_unspecified_type, name: |irQuoted written|)}
+]
