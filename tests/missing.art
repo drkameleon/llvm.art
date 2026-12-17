@@ -13,10 +13,15 @@ irReturn (irFunction p "nothing" :nothing []) null
 unless contains? irCode p {define void @"nothing"()} -> panic.unstyled "✘ IR, without LLVM"
 print "✔ IR, without LLVM"
 
-err: try [ import "llvm/native" ]
-unless and? error? err
-            err\kind = llvmMissing ->
-    panic.unstyled ~"✘ expected an llvmMissing error, got: |err|"
+loop @[
+    [program "define void @nothing() { ret void }"]
+    [import "llvm/native"]
+] 'action [
+    err: try action
+    unless and? error? err
+                err\kind = llvmMissing ->
+        panic.unstyled ~"✘ expected an llvmMissing error, got: |err|"
+]
 
 print "✔ LLVM missing: a proper error, that says what to do\n"
 print err\message
