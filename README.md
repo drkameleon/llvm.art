@@ -22,6 +22,7 @@
    - [When there's no word for it](#when-theres-no-word-for-it)
    - [Running it](#running-it)
    - [Writing a program, bit by bit](#writing-a-program-bit-by-bit)
+   - [Compiled functions](#compiled-functions)
    - [LLVM, as it is](#llvm-as-it-is)
 * [Examples](#examples)
 * [Testing](#testing)
@@ -33,8 +34,9 @@
 
 ### What does this package do?
 
-Three things, one on top of the other:
+Four things, one on top of the other:
 
+- it **compiles plain Arturo functions** - numbers only, for now: the same code, the same results & up to a hundred times faster
 - it **writes LLVM IR** - any of it. LLVM itself isn't needed for that: it's just text
 - it takes that text & **optimizes it, runs it right away** - as if it was any other Arturo function - or makes object files & executables out of it
 - it gives you **LLVM's own C API** - all of it, for any version from 18 on - for whatever else you may need
@@ -216,6 +218,32 @@ f\give sum
 
 Just remember the `!`, for whatever you're going to ask something of: as always in Arturo, when it's made while the code is running.
 
+#### Compiled functions
+
+Plain Arturo, made native:
+
+```arturo
+import "llvm/compiled"!
+
+native: compiled [
+    fib: function [n :integer][
+        if n < 2 -> return n
+        (fib n - 1) + fib n - 2
+    ]
+]!
+
+print native\fib 32             ; 2178309
+```
+
+**The same result as always - or an error.** Never something else: e.g. the machine's integers have 64 bits & then start over; here, that's an error (Arturo would go on with a big number).
+
+- **values**: `:integer`, `:floating` & `:logical`. Parameters need a type; for everything else, it's found out
+- **functions** may call themselves & each other - but nothing from outside the block
+- **code**: `if` `unless` `switch` `(x)? -> a -> b` `while` `loop a..b` (& `.with`) `break` `continue` `return`, `x: ...`, `inc 'x`, `'x + 1`
+- **words**: the operators (& their names), `and? or? xor? not?`, `neg inc dec abs zero? positive? negative? even? odd?`, `floor ceil round sqrt exp ln sin cos tan` (& co.), `and or xor not shl shr`, `to :integer` `to :floating`, `pi` `epsilon`
+
+Anything else? You'll know when it's being compiled, not when it's called.
+
 #### LLVM, as it is
 
 Only for those who ask for it:
@@ -240,6 +268,7 @@ Every function in LLVM's C headers is there, under the same name - without the `
 - [hello.art](examples/hello.art): an executable, from scratch
 - [fib.art](examples/fib.art): the same function, in Arturo & compiled - and how long each one takes
 - [brainfuck.art](examples/brainfuck.art): a real compiler, in a page
+- [mandelbrot.art](examples/mandelbrot.art): the same code, as it is & compiled
 - [language.art](examples/language.art): a small language - from its code to machine code, in a few lines
 
 ### Testing
@@ -251,6 +280,7 @@ arturo tests/instructions.art       # all of LLVM's instructions, checked by LLV
 arturo tests/native.art             # LLVM, as it is
 arturo tests/program.art            # programs: optimized, run & written
 arturo tests/routine.art            # routines: written bit by bit
+arturo tests/compiled.art           # compiled functions: the same results
 arturo tests/examples.art
 arturo tests/missing.art            # (where there's no LLVM)
 ```
