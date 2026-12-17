@@ -21,6 +21,7 @@
    - [Instructions](#instructions)
    - [When there's no word for it](#when-theres-no-word-for-it)
    - [Running it](#running-it)
+   - [Writing a program, bit by bit](#writing-a-program-bit-by-bit)
    - [LLVM, as it is](#llvm-as-it-is)
 * [Examples](#examples)
 * [Testing](#testing)
@@ -164,6 +165,57 @@ demo\write.for: "aarch64-linux-gnu" "square-arm.o"
 | `ir` `functions` | what's in there |
 | `close` | let go of it |
 
+#### Writing a program, bit by bit
+
+Start with a name, instead of its IR - then, add as many `routine`s as you want. Whatever is in them works like any number: every operation is one more instruction.
+
+```arturo
+demo: program 'demo!
+
+f: demo\routine 'fib [n :i64] :i64!
+n: f\param 'n!
+f\given n\is '< 2 $[] -> f\give n
+f\give (f\call 'fib @[n - 1]) + f\call 'fib @[n - 2]
+
+native: demo\run!
+print native\fib 30             ; 832040
+```
+
+With variables & loops:
+
+```arturo
+f: demo\routine 'total [xs :pointer count :i64] :f64!
+xs: f\param.to: :f64 'xs!
+count: f\param 'count!
+
+i: f\variable :i64 0!
+sum: f\variable :f64 0!
+f\repeat $[] -> i\is '< count $[] [
+    sum\become sum + xs\at i
+    i\become i + 1
+]
+f\give sum
+```
+
+| In a routine | |
+|---|---|
+| `param` `number` `text` | a parameter, a constant, a text |
+| `variable` `room` | something that can change (with `become`); room in memory, for many of them |
+| `given` `either` `repeat` | if, if/else & while - with what to do, as a function: `$[] -> ...` |
+| `call` | another routine, or anything that the program `uses`: `demo\uses 'printf [:string ...] :i32` |
+| `give` | return (`null`: nothing) |
+| `raw` | any other instruction, as LLVM has it |
+
+| On a value | |
+|---|---|
+| `+ - * / % //` `neg` | what they always do (the value goes first: `x + 1`, not `1 + x`) |
+| `is` | compare: `x\is '< y` |
+| `as` | to another type: `x\as :f64` |
+| `at` `put` | what's in memory, so many items after a pointer: `xs\at i`, `xs\put i x` |
+| `op` | any other operation, by its name in LLVM: `x\op 'xor y` |
+
+Just remember the `!`, for whatever you're going to ask something of: as always in Arturo, when it's made while the code is running.
+
 #### LLVM, as it is
 
 Only for those who ask for it:
@@ -187,6 +239,7 @@ Every function in LLVM's C headers is there, under the same name - without the `
 
 - [hello.art](examples/hello.art): an executable, from scratch
 - [fib.art](examples/fib.art): the same function, in Arturo & compiled - and how long each one takes
+- [brainfuck.art](examples/brainfuck.art): a real compiler, in a page
 - [language.art](examples/language.art): a small language - from its code to machine code, in a few lines
 
 ### Testing
@@ -197,6 +250,7 @@ arturo tests/check.art              # IR
 arturo tests/instructions.art       # all of LLVM's instructions, checked by LLVM
 arturo tests/native.art             # LLVM, as it is
 arturo tests/program.art            # programs: optimized, run & written
+arturo tests/routine.art            # routines: written bit by bit
 arturo tests/examples.art
 arturo tests/missing.art            # (where there's no LLVM)
 ```
