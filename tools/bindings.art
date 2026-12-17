@@ -1,0 +1,403 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file tools/bindings.art
+;===============================================
+
+; Writes src/native/ - all of LLVM's C functions & constants,
+; as they are - from its own headers (llvm-c/*.h): those of every
+; version we support - & whatever's different in them, is picked
+; once LLVM is loaded
+;
+; usage:
+;   arturo tools/bindings.art 18=<LLVM 18's include/> 19=<...> ... 23=<...>
+;
+; (needs: `clang`, to read them - only here: whoever uses the
+; package, doesn't)
+
+if empty? arg [
+    print "usage: arturo tools/bindings.art 18=<LLVM 18's include/> ... 23=<LLVM 23's include/>"
+    exit
+]
+
+root: normalize relative ".."
+
+; (those that aren't in libLLVM - or have no functions at all)
+ignored: ["Remarks.h" "lto.h" "blake3.h" "DataTypes.h" "Deprecated.h" "ExternC.h" "Visibility.h"]
+
+; (C's numbers - & what they are, here)
+numbers: #[
+    "char": ":i8"
+    "uint8_t": ":u8"        "uint16_t": ":u16"
+    "uint32_t": ":u32"      "int64_t": ":i64"       "uint64_t": ":u64"
+    "int": ":cint"          "unsigned int": ":cuint"
+    "long long": ":i64"     "unsigned long long": ":u64"
+    "size_t": ":csize"      "double": ":f64"
+    "void": ":nothing"
+]
+
+; (those we can't tell from their names)
+exceptions: #[
+    "LLVMAddIncoming/incomingValues": "[:pointer]"
+    "LLVMBuildAggregateRet/retVals": "[:pointer]"
+    "LLVMRunFunction/args": "[:pointer]"
+    "LLVMOrcDisposeSymbols/symbols": ":pointer"
+    "LLVMGetSubtypes/arr": ":pointer"
+]
+
+; (an address is an address: we may want to call what's there)
+addresses: ["LLVMOrcJITTargetAddress" "LLVMOrcExecutorAddress"]
+
+;---------------------------
+; Reading
+;---------------------------
+
+; everything declared in a version's headers: as `clang` sees it
+declarationsOf: function [folder :string][
+    headers: []
+    loop ["" "Transforms/"] 'inside ->
+        loop sort list ~"|folder|/llvm-c/|inside|" 'file [
+            name: last split.path file
+            if and? suffix? name ".h" not? contains? ignored name ->
+                'headers ++ ~"#include <llvm-c/|inside||name|>"
+        ]
+    source: path\temp ++ "llvm-bindings.c"
+    parsed: path\temp ++ "llvm-bindings.json"
+    write join.with:"\n" headers source
+    discard execute ~{clang -I "|folder|" -fsyntax-only -Xclang -ast-dump=json "|source|" > "|parsed|"}
+    tree: read.json parsed
+    delete source
+    delete parsed
+    tree\inner
+]
+
+; what's right below a node - & of that kind
+innerOf: function [node kind :string][
+    unless key? node 'inner -> return []
+    select node\inner 'one -> one\kind = kind
+]
+
+; the value of a constant - or: null, if it's just the next one
+valueOf: function [node][
+    if node\kind = "ConstantExpr" -> return to :integer node\value
+    unless key? node 'inner -> return null
+    loop node\inner 'one [
+        found: valueOf one
+        unless null? found -> return found
+    ]
+    null
+]
+
+;---------------------------
+; Naming
+;---------------------------
+
+; `LLVMBuildAdd` -> `buildAdd`, `LLVMDIBuilderCreateFile` -> `diBuilderCreateFile`
+called: function [name :string][
+    short: drop.times: 4 name
+    capitals: 0
+    while [and? -> capitals < size short
+                -> upper? to :string short\[capitals]] ->
+        capitals: capitals + 1
+    ; (an acronym? All of it - except for the first letter of what follows)
+    if and? capitals > 1 capitals < size short ->
+        unless numeric? short\[capitals] -> capitals: capitals - 1
+    (lower first.n: capitals short) ++ drop.times: capitals short
+]
+
+; `LLVMAvailableExternallyLinkage` -> ["Available" "Externally" "Linkage"]
+wordsOf: function [name :string][
+    short: (prefix? name "LLVM")? -> drop.times: 4 name -> name
+    match replace short "_" "" {/[A-Z]+(?![a-z])\d*|[A-Z][a-z]*\d*|[a-z]+\d*|\d+/}
+]
+
+; ["Available" "Externally"] -> `availableExternally`
+joined: function [words :block][
+    (lower first words) ++ join drop words
+]
+
+; [LLVMIntEQ LLVMIntNE...] -> [eq ne...]: without what all of them have in common
+keysOf: function [names :block][
+    words: map names 'name -> wordsOf name
+    if 1 = size words -> return map words 'one -> joined one
+
+    ; (is it fine, without that word? There must be something left - & not a number)
+    fine?: function [list :block][
+        every? list 'one -> and? -> not? empty? one
+                                 -> not? numeric? first first one
+    ]
+    while [true][
+        shorter: map words 'one -> drop one
+        unless and? -> every? words 'one -> (first one) = first first words
+                    -> fine? shorter -> break
+        words: shorter
+    ]
+    while [true][
+        shorter: map words 'one -> chop one
+        unless and? -> every? words 'one -> (last one) = last first words
+                    -> fine? shorter -> break
+        words: shorter
+    ]
+    map words 'one -> joined one
+]
+
+;---------------------------
+; Types
+;---------------------------
+
+; (`typedef`s: what they stand for)
+meanings: #[]
+
+; a type that's not a pointer -> what it is, here
+kindOf: function [ctype :string][
+    plain: strip replace replace ctype "const " "" "enum " ""
+    if contains? addresses plain -> return ":pointer"
+    if key? numbers plain -> return numbers\[plain]
+    unless key? meanings plain -> return ":cint"        ; (an enum)
+    meaning: meanings\[plain]
+    if or? contains? meaning "*" contains? meaning "(" -> return ":pointer"
+    if plain = strip replace meaning "enum " "" -> return ":cint"
+    kindOf meaning
+]
+
+; is it a struct - itself, not a pointer to it?
+struct?: function [ctype :string][
+    unless key? meanings ctype -> return false
+    and? prefix? meanings\[ctype] "struct "
+         not? contains? meanings\[ctype] "*"
+]
+
+; is it a number: how many there are?
+counting?: function [param][
+    and? -> not? contains? param\1 "*"
+         -> not? empty? match lower param\0 {/^num|count$|size$|len$|length$/}
+]
+
+; a parameter (following: the one right after it - or: null)
+paramOf: function [function_ :string param :block following][
+    [name ctype]: param
+    known: ~"|function_|/|name|"
+    if key? exceptions known -> return ~"|name| |exceptions\[known]|"
+    stars: size match ctype {/\*/}
+    constant?: contains? ctype "const "
+    base: strip replace replace ctype "*" "" "const" ""
+
+    if zero? stars -> return ~"|name| |kindOf ctype|"
+    if base = "char" [
+        if stars = 2 -> return (constant?)? -> ~"|name| [:string]" -> ~"'|name| :pointer"
+        return (constant?)? -> ~"|name| :string" -> ~"|name| :pointer"
+    ]
+    if or? contains? base "struct " base = "void" -> return ~"|name| :pointer"
+    if base = "uint8_t" -> return (constant?)? -> ~"|name| :binary" -> ~"|name| :pointer"
+
+    ; (a list, with how many there are - or just one, that's written there)
+    if struct? base -> return ~"|name| :pointer"
+    kind: kindOf base
+    counted?: (null? following)? -> false -> counting? following
+    if or? constant? counted? -> return ~"|name| [|kind|]"
+    ; (`LLVMGetParams(f, params)`: as many as there are - we give it the room)
+    if and? prefix? function_ "LLVMGet"
+            not? empty? match name {/^(dest|params|arr|basicBlocks|attrs|handlers)$/} ->
+        return ~"|name| :pointer"
+    ~"'|name| |kind|"
+]
+
+; what it gives back (a `char *` is ours: to :string, & then `disposeMessage`
+; - & so are copies, even if older versions say otherwise)
+returnOf: function [function_ :string ctype :string][
+    if and? ctype = "const char *" not? contains? function_ "Copy" -> return ":string"
+    if contains? ctype "*" -> return ":pointer"
+    kindOf ctype
+]
+
+signatureOf: function [node][
+    used: []
+    params: map.with:'i innerOf node "ParmVarDecl" 'one [
+        name: (key? one 'name)? -> one\name -> ~"value|i|"
+        ; (`M` -> `m`, `NumArgs` -> `numArgs`)
+        name: (name = upper name)? -> lower name -> (lower to :string first name) ++ drop name
+        while [contains? used name] -> name: name ++ "_"
+        'used ++ name
+        @[name one\type\qualType]
+    ]
+    written: map.with:'i params 'one ->
+        paramOf node\name one (i < dec size params)? -> params\[i + 1] -> null
+    ret: returnOf node\name strip first split.by:"(" node\type\qualType
+    "[" ++ (join.with:" " written) ++ "] " ++ ret
+]
+
+;---------------------------
+; Every version
+;---------------------------
+
+functions: #[]      ; C name => [[version signature] ...]
+constants: #[]      ; C name => [[version value] ...]
+enums: #[]          ; what it's called => the C names of its members
+places: #[]         ; C name of a function => its header
+
+; the same as in the version before? Then, there's nothing to add
+; (other names for its parameters? Nobody sees them: so, just the newest ones)
+noted: function [where name :string version :integer value][
+    unless key? where name -> where\[name]: []
+    before: where\[name]
+    since: version
+    unless empty? before ->
+        if (nameless last last before) = nameless value [
+            since: first last before
+            before: chop before
+        ]
+    where\[name]: before ++ @[@[since value]]
+    null
+]
+
+nameless: function [value][
+    if integer? value -> return value
+    replace value {/\w+ (?=\[?:)/} ""
+]
+
+; the members of an enum: the newest ones - & whatever was there before
+collected: function [name :string members :block][
+    before: (key? enums name)? -> enums\[name] -> []
+    enums\[name]: members ++ select before 'one -> not? contains? members one
+]
+
+versions: []
+loop arg 'one [
+    [version folder]: split.by:"=" one
+    version: to :integer version
+    'versions ++ version
+    print ["reading:" version]
+
+    nodes: declarationsOf folder
+    loop nodes 'node ->
+        if node\kind = "TypedefDecl" -> meanings\[node\name]: node\type\qualType
+
+    header: ""
+    loop nodes 'node [
+        ; (its header: only there when it's not the same as before)
+        spot: node\loc
+        if key? spot 'expansionLoc -> spot: spot\expansionLoc
+        if key? spot 'file -> header: last split.by:"llvm-c/" spot\file
+
+        if node\kind = "EnumDecl" [
+            members: []
+            next: 0
+            loop innerOf node "EnumConstantDecl" 'member [
+                unless prefix? member\name "LLVM" -> continue
+                value: valueOf member
+                if null? value -> value: next
+                next: value + 1
+                ; (they're all unsigned, where they're used)
+                if negative? value -> value: value + 4294967296
+                discard noted constants member\name version value
+                'members ++ member\name
+            ]
+            unless empty? members -> unnamed: members
+            if and? not? empty? members key? node 'name -> collected node\name members
+        ]
+        ; (`typedef enum {...} LLVMLinkage`)
+        if and? node\kind = "TypedefDecl" key? node 'inner [
+            owned: first node\inner
+            if key? owned 'ownedTagDecl ->
+                if owned\ownedTagDecl\kind = "EnumDecl" -> collected node\name unnamed
+        ]
+        if and? -> node\kind = "FunctionDecl"
+                -> and? -> prefix? node\name "LLVM"
+                        -> not? key? node 'storageClass [
+            places\[node\name]: header
+            discard noted functions node\name version signatureOf node
+        ]
+    ]
+]
+
+;---------------------------
+; Writing
+;---------------------------
+
+; [[18 "a"] [21 "b"]] -> (major < 21)? [a] [b]
+picked: function [variants :block][
+    if 1 = size variants -> return to :string last first variants
+    rest: picked drop variants
+    ~"(major < |first variants\1|)? [|last first variants|] [|rest|]"
+]
+
+banner: function [file :string][
+    ~{
+        ;===============================================
+        ; LLVM.art
+        ;
+        ; LLVM for Arturo
+        ;
+        ; MIT License
+        ; (c) 2026 Yanis Zafirópulos
+        ;-----------------------------------------------
+        ; @file src/native/|file|
+        ;===============================================
+    } ++ "\n\n"
+]
+
+section: function [title :string][
+    line: ";" ++ repeat "-" 27
+    ~"\n|line|\n; |title|\n|line|\n\n"
+]
+
+; "name: value" - with all of the values, one below the other
+aligned: function [rows :block indent :string][
+    widest: max map rows 'row -> size row\0
+    join.with:"\n" map rows 'row ->
+        indent ++ (pad.right row\0 widest) ++ " " ++ row\1
+]
+
+; (constants)
+
+written: banner "constants.art"
+'written ++ {
+    ; Every constant in LLVM's C headers, by the name of its type there - e.g.
+    ; `LLVMIntSLT` of `LLVMIntPredicate` is `intPredicate\slt` - written by
+    ; tools/bindings.art (so, don't edit it - run that again)
+} ++ "\n"
+owned: []
+loop enums [name members] [
+    short: keysOf members
+    unless (size short) = size unique short -> short: map members 'one -> called one
+    rows: map.with:'i members 'one -> @[short\[i] ++ ":"  picked constants\[one]]
+    'written ++ "\n" ++ (called name) ++ ": #[\n" ++ (aligned rows "    ") ++ "\n]\n"
+    'owned ++ members
+]
+alone: select keys constants 'name -> not? contains? owned name
+unless empty? alone ->
+    'written ++ "\n" ++ (aligned (map alone 'name -> @[(called name) ++ ":"  picked constants\[name]]) "") ++ "\n"
+write written ~"|root|/src/native/constants.art"
+
+; (functions)
+
+written: banner "bindings.art"
+'written ++ ~{
+    ; LLVM, as it is: every function in its C headers (|first versions| to |last versions|), with the same
+    ; name - without `LLVM` & in camelCase - & the same arguments, in the same order:
+    ; written by tools/bindings.art (so, don't edit it - run that again)
+    ;
+    ; - not in the version that's installed? An error, once it's called
+    ; - an argument LLVM writes to is a quoted one: 'outMessage
+    ; - a text that's ours to throw away is a :pointer: `to :string` & `disposeMessage`
+    ; - a function of ours, for LLVM to call: a `callback`
+
+    import ./"library.art"!
+    import ./"constants.art"
+} ++ "\n"
+loop unique values places 'header [
+    'written ++ section header
+    rows: map select keys functions 'name -> places\[name] = header 'name [
+        variants: map functions\[name] 'one -> @[one\0 ~"native '|name| |one\1|"]
+        @[(called name) ++ ":"  picked variants]
+    ]
+    'written ++ (aligned rows "") ++ "\n"
+]
+write written ~"|root|/src/native/bindings.art"
+
+print ["written:" size functions "functions &" size constants "constants"]
