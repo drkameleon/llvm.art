@@ -1,0 +1,150 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/ir/program.art
+;===============================================
+
+; A program: what LLVM calls a "module". A dictionary
+; - but better leave its insides to the words below
+
+irProgram: function [name :string][
+    #[
+        name: name
+        target: null            ; e.g. "x86_64-apple-darwin" (null: wherever it's compiled)
+        layout: null
+        types: #[]              ; %"name" => what's in there
+        signatures: #[]         ; name => [returns parameters variadic?]
+        declared: #[]           ; name => its line
+        functions: #[]          ; name => the function (as in functions.art)
+        globals: []             ; lines
+        texts: #[]              ; text => its name
+        lines: []               ; anything else
+    ]
+]
+
+; a line of IR, as it is: for whatever we have no word for
+irLine: function [p line :string][
+    'p\lines ++ line
+]
+
+; a struct with a name: its type (fields: null, if nobody has to know)
+;   node: irStruct p "node" [value :i64 next :pointer]
+irStruct: function [p name :string fields][
+    t: "%" ++ irQuoted name
+    if key? p\types t -> irFail "there's already a type called " ++ name
+    if null? fields -> fields: "opaque"
+    set p\types t fields
+    t
+]
+
+;---------------------------
+; Global variables
+;---------------------------
+
+; a variable for everybody (value: as in `irConstAs`): its pointer
+irGlobal: function [p name :string t value][
+    irAddGlobal p name "global" t value
+]
+
+; ...that never changes
+irFixed: function [p name :string t value][
+    irAddGlobal p name "constant" t value
+]
+
+irAddGlobal: function [p name :string kind :string t value][
+    each: irType t
+    called: "@" ++ irQuoted name
+    'p\globals ++ called ++ " = " ++ kind ++ " " ++ each ++ " " ++ irConstant p\types each value t
+    @[called :pointer t]
+]
+
+; ...that's somewhere else
+irExternal: function [p name :string t][
+    called: "@" ++ irQuoted name
+    'p\globals ++ called ++ " = external global " ++ irType t
+    @[called :pointer t]
+]
+
+; a text, the way C wants it - with a zero at the end: its pointer
+irText: function [p text :string][
+    unless key? p\texts text -> set p\texts text ~"@text.|size p\texts|"
+    @[get p\texts text :pointer :i8]
+]
+
+;---------------------------
+; Functions
+;---------------------------
+
+; [n :i64 x :f64 ...] -> [["n" "x"] [:i64 :f64] true]
+; ([:i64 :f64], too: if nobody needs their names)
+irParameters: function [params :block][
+    names: []
+    types: []
+    variadic: false
+    loop params 'one [
+        kind: type one
+        if kind = :symbol -> variadic: true
+        if in? kind [:word :literal] -> 'names ++ to :string one
+        if in? kind [:type :string :block] -> 'types ++ @[one]
+    ]
+    unless or? (empty? names) (size names) = size types ->
+        irFail "either all parameters have a name - or none of them"
+    @[names types variadic]
+]
+
+; -> "i32, ptr, ..."
+irSignature: function [types :block variadic :logical][
+    written: map types 'one -> irType one
+    if variadic -> 'written ++ "..."
+    join.with:", " written
+]
+
+; a function that's somewhere else - or that we'll write later
+;   irDeclare p "printf" :i32 [:pointer ...]
+irDeclare: function [p name :string returns params :block][
+    unless key? p\signatures name [
+        found: irParameters params
+        each: irSignature found\1 found\2
+        set p\signatures name @[returns found\1 found\2]
+        set p\declared name "declare " ++ (irType returns) ++ " @" ++ (irQuoted name) ++ "(" ++ each ++ ")"
+    ]
+]
+
+; a function, as a value: a pointer to it
+irAddress: function [p name :string][
+    unless key? p\signatures name -> irFail "there's no function called " ++ name
+    @["@" ++ irQuoted name :pointer]
+]
+
+;---------------------------
+; All of it, as text
+;---------------------------
+
+irCode: function [p][
+    lines: @["; " ++ replace p\name "\n" " "]
+    unless null? p\target -> 'lines ++ "target triple = " ++ irQuoted p\target
+    unless null? p\layout -> 'lines ++ "target datalayout = " ++ irQuoted p\layout
+    'lines ++ ""
+
+    loop p\types [name fields] ->
+        'lines ++ name ++ " = type " ++ irType fields
+    loop p\declared [name line] ->
+        unless key? p\functions name -> 'lines ++ line
+    lines: lines ++ p\globals
+    loop p\texts [text name][
+        ; (its size: in bytes, plus the zero)
+        length: 1 + size to :binary text
+        'lines ++ name ++ " = private unnamed_addr constant [" ++ (to :string length) ++ " x i8] c\"" ++ (irEscaped text) ++ "\\00\""
+    ]
+    lines: lines ++ p\lines
+    'lines ++ ""
+
+    loop p\functions [name f] ->
+        'lines ++ (irFunctionCode f) ++ "\n"
+    join.with:"\n" lines
+]

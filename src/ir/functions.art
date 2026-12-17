@@ -1,0 +1,171 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/ir/functions.art
+;===============================================
+
+; A function to fill - instruction by instruction, block by block:
+; it's always the last block we've started that they go to
+
+irFunction: function [p name :string returns params :block][
+    if key? p\functions name -> irFail "there's already a function called " ++ name
+    found: irParameters params
+    f: #[
+        name: name
+        returns: returns
+        names: found\0
+        parameters: found\1
+        variadic: found\2
+        linkage: ""             ; before its type: "internal", "private fastcc"...
+        attributes: ""          ; after its parameters: "nounwind", "personality ptr @..."
+        types: p\types
+        signatures: p\signatures
+        variables: []           ; what goes first, always: the variables
+        code: []
+        phis: #[]               ; a `phi` => where it may come from
+        count: 0
+        current: "entry"
+        open: true              ; has the current block ended?
+    ]
+    set p\signatures name @[returns found\1 found\2]
+    set p\functions name f
+    f
+]
+
+; the value of a parameter: by its name - or its position
+irParam: function [f which][
+    i: which
+    if (type which) <> :integer [
+        i: index f\names to :string which
+        if null? i -> irWrong f "there's no parameter called " ++ to :string which
+    ]
+    @[irParamName f i get f\parameters i]
+]
+
+irParamName: function [f i :integer][
+    if empty? f\names -> return ~"%p|i|"
+    "%" ++ irQuoted get f\names i
+]
+
+irWrong: function [f message :string][
+    irFail message ++ " (in: " ++ f\name ++ ")"
+]
+
+;---------------------------
+; Blocks
+;---------------------------
+
+; a name for a block: start it with `irAt`, jump to it from anywhere
+irLabel: function [f prefix :string][
+    f\count: f\count + 1
+    prefix ++ "." ++ to :string f\count
+]
+
+; from now on, we're in that block
+irAt: function [f label :string][
+    if f\open -> irWrong f ~"block `|f\current|` has no end: where does it go, before `|label|`?"
+    'f\code ++ (irQuoted label) ++ ":"
+    f\current: label
+    f\open: true
+]
+
+; "%then.1", for whatever takes a label
+irLabelled: function [label :string][
+    "label %" ++ irQuoted label
+]
+
+;---------------------------
+; Writing in them
+;---------------------------
+
+; a name for a result
+irFresh: function [f][
+    f\count: f\count + 1
+    ~"%t|f\count|"
+]
+
+; an instruction without a result
+irEmit: function [f line :string][
+    unless f\open -> irWrong f ~"block `|f\current|` has already ended: start another one first (irAt)"
+    'f\code ++ "  " ++ line
+]
+
+; ...with one: it
+irResult: function [f t line :string][
+    name: irFresh f
+    irEmit f name ++ " = " ++ line
+    @[name t]
+]
+
+; ...that ends the block
+irEnd: function [f line :string][
+    irEmit f line
+    f\open: false
+]
+
+; any instruction, as it is: for those we have no word for
+;   irRaw f :i32 "call i32 asm \"...\", \"...\"()"
+irRaw: function [f t line :string][
+    if (irType t) = "void" [
+        irEmit f line
+        return null
+    ]
+    irResult f t line
+]
+
+;---------------------------
+; Moving code around
+;---------------------------
+
+; where we are, so far
+irMark: function [f][
+    size f\code
+]
+
+; the pieces of code that start at each mark: in reverse order
+; (Arturo evaluates arguments from right to left: so, compile them
+; in order, with a mark before each one - & then, reverse them)
+irReverse: function [f marks :block][
+    pieces: []
+    j: (size marks) - 1
+    upto: (size f\code) - 1
+    while [j >= 0][
+        start: get marks j
+        if start =< upto -> pieces: pieces ++ slice f\code start upto
+        upto: start - 1
+        j: j - 1
+    ]
+    kept: []
+    if upto >= 0 -> kept: slice f\code 0 upto
+    f\code: kept ++ pieces
+]
+
+;---------------------------
+; All of it, as text
+;---------------------------
+
+irFunctionCode: function [f][
+    if f\open -> irWrong f ~"block `|f\current|` has no end (irReturn, irJump, irUnreachable...)"
+
+    params: []
+    loop.with:'i f\parameters 'one -> 'params ++ (irType one) ++ " " ++ irParamName f i
+    if f\variadic -> 'params ++ "..."
+
+    header: "define "
+    unless empty? f\linkage -> header: header ++ f\linkage ++ " "
+    header: header ++ (irType f\returns) ++ " @" ++ (irQuoted f\name) ++ "(" ++ (join.with:", " params) ++ ") "
+    unless empty? f\attributes -> header: header ++ f\attributes ++ " "
+
+    ; (by now, we know everything that each `phi` may come from)
+    code: []
+    loop f\code 'line [
+        if key? f\phis line -> line: line ++ join.with:", " get f\phis line
+        'code ++ line
+    ]
+    join.with:"\n" (@[header ++ "{" "entry:"]) ++ f\variables ++ code ++ ["}"]
+]
