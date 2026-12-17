@@ -320,6 +320,122 @@ check "& everything still works" 7 = native\plus 3 4
 check "only what's been asked for" ["one"] = keys compiled [one: function [][ 1 ]]
 
 ;---------------------------
+; Functions of C
+;---------------------------
+
+code: [
+    hypot: foreign 'hypot [x :f64 y :f64] :f64
+    theirs: foreign 'labs [n :i64] :i64
+    upper_: foreign 'toupper [c :cint] :cint
+    root: foreign 'sqrtf [x :f32] :f32
+    byte: foreign 'abs [n :i8] :cint
+    far: function [x :floating y :integer][ 1 + hypot x y ]
+    labs: function [n :integer][ 1000 + theirs n ]
+    raised: function [c :integer][ upper_ c ]
+    rooted: function [x :floating][ root x ]
+    small: function [n :integer][ byte n ]
+    waste: function [n :integer][ theirs n  n ]
+]
+native: compiled code!
+do code
+
+check "C: :f64" (call 'far [3.0 4]) = native\far 3.0 4
+check "C: one of ours has the same name" 1005 = native\labs neg 5
+check "C: :cint" 65 = native\raised 97
+check "C: :f32" (call 'rooted [2.0]) = native\rooted 2.0
+check "C: :i8" 100 = native\small neg 100
+check "C: without its result" 3 = native\waste 3
+check "C: it doesn't fit" fails? arithmeticError "byte: `n`: it doesn't fit in :i8" [ native\small 200 ]
+check "C: ...nor there" fails? arithmeticError "it doesn't fit in :cint" [ native\raised 5000000000 ]
+check "C: no such function" fails? libraryError "nosuchthing" [
+    compiled [f: foreign 'nosuchthing [n :i64] :i64]
+]
+
+;---------------------------
+; Functions of Arturo
+;---------------------------
+
+told: []
+ask: function [n][ n * 3 ]
+half: function [n][ n // 2 ]
+big?: function [n][ n > 2 ]
+tell: function [xs ok x][ 'told ++ @[@[xs ok x]] ]
+picky: function [n][
+    if n = 3 -> throw "no threes!"
+    n
+]
+spoil: function [xs][
+    xs\0: 99
+    1
+]
+wrong: function [n][ "text" ]
+none: function [n][ n_: n ]
+
+native: compiled.with: [
+    ask [n :integer] :integer
+    half [n :integer] :floating
+    big? [n :integer] :logical
+    tell [xs [:floating] ok :logical x :floating] :nothing
+    picky [n :integer] :integer
+    spoil [xs [:integer]] :integer
+    wrong [n :integer] :integer
+    none [n :integer] :integer
+][
+    asked: function [times :integer][ sum map 1..times 'i -> ask i ]
+    halves: function [times :integer][ map 1..times 'i -> half i ]
+    bigOnes: function [times :integer][ select 1..times 'i -> big? i ]
+    say: function [xs [:floating]][
+        tell xs 2 < size xs sum xs
+        tell [] false 0.0
+        size xs
+    ]
+    forever: function [n :integer][
+        while [true] -> n: 1 + picky n
+        n
+    ]
+    spoiled: function [n :integer][ spoil @[n 2] ]
+    wronged: function [n :integer][ wrong n ]
+    noned: function [n :integer][ none n ]
+]!
+
+check "Arturo: :integer" 165 = native\asked 10
+check "Arturo: :floating" [0.5 1.0 1.5] = native\halves 3
+check "Arturo: :logical" [3 4] = native\bigOnes 4
+check "Arturo: nothing" 3 = native\say [1.5 2.5 3.5]
+check "Arturo: blocks & the rest" told = @[@[[1.5 2.5 3.5] true 7.5] @[[] false 0.0]]
+check "Arturo: an error" fails? runtimeError "no threes!" [ native\forever 1 ]
+check "...it's over" 165 = native\asked 10
+check "Arturo: a block that's changed" fails? typeError "only a copy" [ native\spoiled 1 ]
+check "Arturo: not what it said" fails? typeError "`wrong` should give back an :integer" [ native\wronged 1 ]
+check "Arturo: nothing at all" fails? typeError "`none` should give back an :integer" [ native\noned 1 ]
+check "only what's native" not? contains? keys native "ask"
+
+; (Arturo calls native code, that calls Arturo, that calls...)
+hop: function [n][
+    if n = 0 -> return 0
+    if n = 1000 -> return 10 / 0
+    1 + back\forth n - 1
+]
+back: compiled.with: [hop [n :integer] :integer] [
+    forth: function [n :integer][
+        xs: @[n n]
+        (hop n) + xs\0 - last xs
+    ]
+]!
+check "back & forth" 50 = back\forth 50
+check "back & forth: an error" fails? arithmeticError "Division by zero" [ back\forth 1003 ]
+check "back & forth: again" 50 = back\forth 50
+
+loop [
+    "no function called `nope`" [nope [n :integer] :integer]
+    "isn't a function"          [told [n :integer] :integer]
+    "what's outside"            [ask [n :integer]]
+    "can't give back a block"   [ask [n :integer] [:integer]]
+    "what type is `n`"          [ask [n] :integer]
+] [words outside] ->
+    check ~"no: |words|" fails? compiledFailed words [ compiled.with: outside [ f: function [][ 1 ] ] ]
+
+;---------------------------
 ; What it can't do
 ;---------------------------
 
@@ -341,6 +457,12 @@ loop [
     "what type is `n`"          [f: function [n][ n ]]
     "only :integer"             [f: function [n :string][ 1 ]]
     "only functions"            [x: 5]
+    "not with :string"          [f: foreign 'puts [s :string] :cint]
+    "any number of them"        [f: foreign 'printf [x :f64 ...] :cint]
+    "can't come back"           [f: foreign 'frexp [x :f64 'e :cint] :f64]
+    "missing at the end"        [f: foreign 'labs]
+    "what does it take"         [f: foreign 'labs 1 2]
+    "only `.from:`"             [f: foreign.lazy: 1 'labs [n :i64] :i64]
     "there are two"             [f: function [n :integer][ 1 ]  f: function [n :integer][ 2 ]]
     "no way to tell"            [f: function [n :integer][ 1 + f n ]]
     "`x` should be :integer"    [f: function [n :integer][ x: 1  x: 2.5  x ]]
