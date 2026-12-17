@@ -3,4 +3,5 @@ requires: [> 0.11.0]
 provides: #[
     ir: {src/ir/entry}
     native: {src/native/entry}
+    compiled: {src/compiled/entry}
 ]

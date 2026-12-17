@@ -1,0 +1,146 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/compiled/entry.art
+;===============================================
+
+; Plain Arturo functions, made native:
+;
+;   import "llvm/compiled"!
+;
+;   native: compiled [
+;       fib: function [n :integer][
+;           if n < 2 -> return n
+;           (fib n - 1) + fib n - 2
+;       ]
+;   ]!
+;
+;   print native\fib 32
+;
+; Same code, same result as always - or an error. Never something else
+
+import ./"../llvm.art"!
+import ./"numbers.art"!
+import ./"../arturo/entry.art"!
+
+export module [
+    ; what's always in there: `^`, for integers
+    ; (in the same language, of course)
+    always: method [][ [
+        arPower: function [base :integer exponent :integer][
+            result: 1
+            left: exponent
+            by: base
+            while [left > 0][
+                if odd? left -> result: result * by
+                left: left / 2
+                if left > 0 -> by: by * by
+            ]
+            result
+        ]
+    ] ]
+
+    ; something went wrong: tell Arturo about it (it'll throw the error, as
+    ; soon as we're back) & go right back to where it all started from
+    stopping: method [][
+        {
+            @"ar.start" = internal global ptr null
+            @"ar.deepest" = internal global ptr null
+            declare void @"ar.wrong"(i64)
+            declare i32 @_setjmp(ptr) returns_twice
+            declare void @longjmp(ptr, i32) noreturn
+            declare ptr @llvm.frameaddress.p0(i32)
+
+            define internal void @"ar.stop"(i64 %why) noinline cold noreturn {
+                call void @"ar.wrong"(i64 %why)
+                %start = load ptr, ptr @"ar.start"
+                call void @longjmp(ptr %start, i32 1)
+                unreachable
+            }
+        }
+    ]
+
+    ; the function Arturo calls: it's here that we come back, if needed
+    ; (it may have been called by another one, that called Arturo: so,
+    ; whatever was there has to go back there)
+    outer: method [name_ found][
+        t: irType found\result
+        given: join.with: ", " map.with:'i found\types 'one -> ~{|irType one| %"|get found\names i|"}
+        call_: ~{call |t| @"|arInner name_|"(|given|)}
+        zero: "ret void"
+        value: ""
+        fine: "ret void"
+        unless t = "void" [
+            value: "%v = "
+            fine: ~"ret |t| %v"
+            zero: ~"ret |t| zeroinitializer"
+        ]
+        ~{
+            define |t| @"|name_|"(|given|) {
+                %before = load ptr, ptr @"ar.start"
+                %deepest = load ptr, ptr @"ar.deepest"
+                %start = alloca [64 x i64], align 16
+                %again = call i32 @_setjmp(ptr %start) returns_twice
+                %first = icmp eq i32 %again, 0
+                br i1 %first, label %go, label %stopped
+            go:
+                store ptr %start, ptr @"ar.start"
+                %here = call ptr @llvm.frameaddress.p0(i32 0)
+                %far = getelementptr i8, ptr %here, i64 -|\depth|
+                store ptr %far, ptr @"ar.deepest"
+                |value||call_|
+                store ptr %before, ptr @"ar.start"
+                store ptr %deepest, ptr @"ar.deepest"
+                |fine|
+            stopped:
+                store ptr %before, ptr @"ar.start"
+                store ptr %deepest, ptr @"ar.deepest"
+                |zero|
+            }
+        }
+    ]
+
+    ; how far down the stack they can go
+    ; (Windows has the smallest one: 1MB in all)
+    depth: method [][ 524288 ]
+
+    compiled: method.public [code :block][
+        ;; description: « make native functions, out of plain Arturo ones - numbers only. They can call each other, & what they give back is found out on its own
+        ;; options: [
+        ;;      level: :integer « how hard to try, for code that's fast: from 0 to 3 (default: 2)
+        ;; ]
+        ;; returns: :dictionary
+        ;; example: {
+        ;;      native: compiled [
+        ;;          fib: function [n :integer][
+        ;;              if n < 2 -> return n
+        ;;              (fib n - 1) + fib n - 2
+        ;;          ]
+        ;;      ]!
+        ;;      print native\fib 32         ; => 2178309
+        ;; }
+        level: (attr 'level) ?? 2
+        arState\functions: #[]
+        arState\problems: []
+        arState\calls: []
+
+        written: arCompile \always ++ code
+        irLine written \stopping
+        loop arState\functions [name_ found] ->
+            irLine written \outer name_ found
+
+        problems: map arState\problems 'one -> replace one "arPower: `*`" "`^`"
+        made: program written!
+        discard made\optimizeWith level
+        made\runWith #[
+            "ar.wrong": callback [why :i64] :nothing function.import:[problems] [why][
+                throw.as: arithmeticError get problems why
+            ]
+        ]
+    ]
+]
