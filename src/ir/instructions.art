@@ -1,0 +1,336 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/ir/instructions.art
+;===============================================
+
+; Every instruction there is - by what it takes & what it gives back
+; (with flags, if needed - just as in LLVM: "add nsw", "fadd fast")
+irBinaries:     ["add" "sub" "mul" "udiv" "sdiv" "urem" "srem" "shl" "lshr" "ashr" "and" "or" "xor"]
+irFloatings:    ["fadd" "fsub" "fmul" "fdiv" "frem"]
+irUnaries:      ["fneg" "freeze"]
+irCasts:        ["trunc" "zext" "sext" "fptrunc" "fpext" "fptoui" "fptosi" "uitofp" "sitofp"
+                 "ptrtoint" "ptrtoaddr" "inttoptr" "bitcast" "addrspacecast"]
+irComparisons:  ["eq" "ne" "ugt" "uge" "ult" "ule" "sgt" "sge" "slt" "sle"]
+irFloatComparisons: ["oeq" "one" "ogt" "oge" "olt" "ole" "ord" "ueq" "une" "ugt" "uge" "ult" "ule" "uno" "true" "false"]
+
+; "add nsw" -> "add"
+irPlain: function [op :string][
+    unless in? " " op -> return op
+    first split.by:" " op
+]
+
+; "fast olt" -> "olt"
+irLast: function [op :string][
+    unless in? " " op -> return op
+    last split.by:" " op
+]
+
+; both of the same type? (then: that)
+irSame: function [f op :string a b][
+    left: irType a\1
+    right: irType b\1
+    if left <> right -> irWrong f ~"`|op|` needs two of the same type - not |left| & |right|"
+    left
+]
+
+; is a value of the type it should be?
+irExpect: function [f what :string v t][
+    wanted: irType t
+    given: irType v\1
+    if wanted <> given -> irWrong f ~"|what| should be |wanted| - not |given|"
+]
+
+;---------------------------
+; Numbers
+;---------------------------
+
+; add, sub, mul, sdiv, and, shl... - fadd, fsub, fmul...
+irBinary: function [f op :string a b][
+    written: irSame f op a b
+    allowed: irBinaries
+    if irFloat? written -> allowed: irFloatings
+    unless in? irPlain op allowed -> irWrong f ~"there's no `|op|` for |written|"
+    irResult f a\1 ~"|op| |written| |a\0|, |b\0|"
+]
+
+; fneg, freeze
+irUnary: function [f op :string v][
+    unless in? irPlain op irUnaries -> irWrong f ~"there's no `|op|`"
+    irResult f v\1 op ++ " " ++ irTyped v
+]
+
+; sext, trunc, sitofp, ptrtoint...
+irCast: function [f op :string v t][
+    unless in? irPlain op irCasts -> irWrong f ~"there's no `|op|`"
+    irResult f t op ++ " " ++ (irTyped v) ++ " to " ++ irType t
+]
+
+; eq, slt, uge... - olt, une... for floating-point numbers
+irCompare: function [f op :string a b][
+    written: irSame f op a b
+    kind: "icmp"
+    allowed: irComparisons
+    if irFloat? written [
+        kind: "fcmp"
+        allowed: irFloatComparisons
+    ]
+    unless in? irLast op allowed -> irWrong f ~"there's no `|op|` for |written|"
+    t: :logical
+    if irVector? written -> t: replace written (irScalar written) ++ ">" "i1>"
+    irResult f t ~"|kind| |op| |written| |a\0|, |b\0|"
+]
+
+; one of the two
+irSelect: function [f condition yes no][
+    written: irSame f "select" yes no
+    irResult f yes\1 "select " ++ (irTyped condition) ++ ", " ++ (irTyped yes) ++ ", " ++ written ++ " " ++ no\0
+]
+
+;---------------------------
+; Memory
+;---------------------------
+
+; a variable: its pointer
+irVariable: function [f t][
+    name: irFresh f
+    'f\variables ++ "  " ++ name ++ " = alloca " ++ irType t
+    @[name :pointer t]
+]
+
+; room for that many - right now (& not when the function starts)
+irAllocate: function [f t count][
+    v: irResult f :pointer "alloca " ++ (irType t) ++ ", " ++ irTyped count
+    irPointing v t
+]
+
+irLoad: function [f p][
+    t: irPointed p
+    irResult f t "load " ++ (irType t) ++ ", ptr " ++ p\0
+]
+
+irStore: function [f v p][
+    if 2 < size p -> irExpect f "what's stored in " ++ p\0 v p\2
+    irEmit f "store " ++ (irTyped v) ++ ", ptr " ++ p\0
+]
+
+; a pointer to a field, or to an item - of the struct or the array it points to
+;   irField f p 'x
+;   irField f p 2
+irField: function [f p which][
+    t: irPointed p
+    i: irPosition f\types t which
+    v: irResult f :pointer "getelementptr inbounds " ++ (irType t) ++ ", ptr " ++ p\0 ++ ", i32 0, i32 " ++ to :string i
+    irPointing v irMember f\types t i
+]
+
+; ...when which one it is, is a value
+irItem: function [f p i][
+    t: irPointed p
+    v: irResult f :pointer "getelementptr inbounds " ++ (irType t) ++ ", ptr " ++ p\0 ++ ", i32 0, " ++ irTyped i
+    irPointing v irMember f\types t 0
+]
+
+; ...so many further (if there are many, one after the other: `p[i]`, in C)
+irOffset: function [f p i][
+    t: irPointed p
+    v: irResult f :pointer "getelementptr " ++ (irType t) ++ ", ptr " ++ p\0 ++ ", " ++ irTyped i
+    irPointing v t
+]
+
+;---------------------------
+; Inside a value
+;---------------------------
+
+; what's at that position: of a struct or an array (a number, or a field's
+; name) - or of a vector (a value, too)
+irExtract: function [f v which][
+    written: irType v\1
+    if irVector? written ->
+        return irResult f irMember f\types v\1 0 "extractelement " ++ (irTyped v) ++ ", " ++ irTyped irIndex which
+    i: irPosition f\types v\1 which
+    irResult f irMember f\types v\1 i "extractvalue " ++ (irTyped v) ++ ", " ++ to :string i
+]
+
+; the same, with something else there
+irInsert: function [f v item which][
+    written: irType v\1
+    if irVector? written ->
+        return irResult f v\1 "insertelement " ++ (irTyped v) ++ ", " ++ (irTyped item) ++ ", " ++ irTyped irIndex which
+    i: irPosition f\types v\1 which
+    irExpect f "what goes there" item irMember f\types v\1 i
+    irResult f v\1 "insertvalue " ++ (irTyped v) ++ ", " ++ (irTyped item) ++ ", " ++ to :string i
+]
+
+irIndex: function [which][
+    if (type which) = :integer -> return irConstAs :i32 which
+    which
+]
+
+; some of `a`'s & `b`'s, in any order: [0 4 1 5] (b's: right after a's)
+irShuffle: function [f a b order :block][
+    written: irSame f "shufflevector" a b
+    many: size order
+    mask: irConstAs irVector many :i32 order
+    irResult f irVector many irScalar written "shufflevector " ++ (irTyped a) ++ ", " ++ (irTyped b) ++ ", " ++ irTyped mask
+]
+
+;---------------------------
+; Calling
+;---------------------------
+
+; a function of ours - or one we've declared
+irCall: function [f name :string arguments :block][
+    unless key? f\signatures name -> irWrong f ~"there's no function called |name|"
+    irCallTo f "call" @["@" ++ irQuoted name :pointer] get f\signatures name arguments
+]
+
+; ...or whatever a pointer points to
+;   irCallPointer f p :i64 [:i64 :i64] @[a b]
+irCallPointer: function [f p returns params :block arguments :block][
+    found: irParameters params
+    irCallTo f "call" p @[returns found\1 found\2] arguments
+]
+
+irCallTo: function [f how :string p signature :block arguments :block][
+    written: how ++ " " ++ irCallee f p signature arguments
+    if (irType signature\0) = "void" [
+        irEmit f written
+        return null
+    ]
+    irResult f signature\0 written
+]
+
+; -> i32 (ptr, ...) @"printf"(ptr %t1, i64 %t2)
+irCallee: function [f p signature :block arguments :block][
+    types: signature\1
+    given: size arguments
+    needed: size types
+    if or? (given < needed) and? (given > needed) not? signature\2 ->
+        irWrong f (first p) ++ ~" takes |needed| arguments - not |given|"
+    loop.with:'i types 'one ->
+        irExpect f ~"argument |i + 1| of |p\0|" get arguments i one
+    returns: irType signature\0
+    if signature\2 -> returns: returns ++ " (" ++ (irSignature types true) ++ ")"
+    returns ++ " " ++ p\0 ++ "(" ++ (join.with:", " map arguments 'one -> irTyped one) ++ ")"
+]
+
+; the next one, of a variadic function's arguments
+irVariadic: function [f list t][
+    irResult f t "va_arg " ++ (irTyped list) ++ ", " ++ irType t
+]
+
+;---------------------------
+; From block to block
+;---------------------------
+
+; (null: nothing)
+irReturn: function [f v][
+    switch null? v [
+        if (irType f\returns) <> "void" -> irWrong f "it has to return something: " ++ irType f\returns
+        irEnd f "ret void"
+    ][
+        irExpect f "what it returns" v f\returns
+        irEnd f "ret " ++ irTyped v
+    ]
+]
+
+irJump: function [f label :string][
+    irEnd f "br " ++ irLabelled label
+]
+
+irBranch: function [f condition yes :string no :string][
+    irExpect f "a condition" condition :logical
+    irEnd f "br " ++ (irTyped condition) ++ ", " ++ (irLabelled yes) ++ ", " ++ irLabelled no
+]
+
+; one label for each value - & one for all the others
+;   irSwitch f n other @[1 one 2 two]
+irSwitch: function [f v other :string cases :block][
+    written: irType v\1
+    inside: ""
+    i: 0
+    while [i < size cases][
+        inside: inside ++ " " ++ written ++ " " ++ (irConstant f\types written get cases i v\1) ++ ", " ++ irLabelled get cases i + 1
+        i: i + 2
+    ]
+    irEnd f "switch " ++ (irTyped v) ++ ", " ++ (irLabelled other) ++ " [" ++ inside ++ " ]"
+]
+
+; we never get here
+irUnreachable: function [f][
+    irEnd f "unreachable"
+]
+
+; a value that depends on where we come from: [value label value label...]
+; (one that isn't there yet? `irFrom`, once it is)
+irPhi: function [f t from :block][
+    v: irResult f t "phi " ++ (irType t) ++ " "
+    set f\phis (last f\code) []
+    i: 0
+    while [i < size from][
+        irFrom f v get from i get from i + 1
+        i: i + 2
+    ]
+    v
+]
+
+irFrom: function [f phi v label :string][
+    irExpect f "what comes from " ++ label v phi\1
+    line: "  " ++ phi\0 ++ " = phi " ++ (irType phi\1) ++ " "
+    from: get f\phis line
+    'from ++ "[ " ++ v\0 ++ ", %" ++ (irQuoted label) ++ " ]"
+    set f\phis line from
+]
+
+;---------------------------
+; Exceptions
+;---------------------------
+
+; a call that may throw: where to go, if it doesn't - & if it does
+irInvoke: function [f name :string arguments :block fine :string thrown :string][
+    unless key? f\signatures name -> irWrong f ~"there's no function called |name|"
+    signature: get f\signatures name
+    callee: irCallee f @["@" ++ irQuoted name :pointer] signature arguments
+    line: "invoke " ++ callee ++ " to " ++ (irLabelled fine) ++ " unwind " ++ irLabelled thrown
+    result: null
+    switch (irType signature\0) = "void" -> irEmit f line
+                                  -> result: irResult f signature\0 line
+    f\open: false
+    result
+]
+
+; what's been thrown (first thing in its block) - for: "cleanup", "catch ptr null"...
+; (the function needs a personality, in its attributes)
+irLanding: function [f t clauses :string][
+    irResult f t "landingpad " ++ (irType t) ++ " " ++ clauses
+]
+
+irResume: function [f v][
+    irEnd f "resume " ++ irTyped v
+]
+
+;---------------------------
+; Many threads
+;---------------------------
+
+; add, sub, xchg, max... - all at once: what was there
+;   irAtomic f "add" p v "seq_cst"
+irAtomic: function [f op :string p v order :string][
+    irResult f v\1 "atomicrmw " ++ op ++ " ptr " ++ p\0 ++ ", " ++ (irTyped v) ++ " " ++ order
+]
+
+; put `other` there, if it's still `old`: [what was there, did it work?]
+irExchange: function [f p old other order :string][
+    written: irSame f "cmpxchg" old other
+    irResult f @[old\1 :logical] "cmpxchg ptr " ++ p\0 ++ ", " ++ (irTyped old) ++ ", " ++ written ++ " " ++ other\0 ++ " " ++ order ++ " monotonic"
+]
+
+irFence: function [f order :string][
+    irEmit f "fence " ++ order
+]
