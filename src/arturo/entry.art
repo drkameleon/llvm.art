@@ -29,7 +29,9 @@
 ;   arStart name                a function has just started
 ;   arPower a b                 ^, for integers
 ;
+;   arOtherDefinition code i    name: foreign ... (how many tokens: 0, if it's not one of ours)
 ;   arUntyped name              the type of a parameter without any
+;   arOtherArgument name v t    what a function takes: as it is, or changed
 ;   arOtherType t               :string -> ... (null: no idea)
 ;   arOtherTypeName t           ...& how it's written (null: no idea)
 ;   arOtherStatement token      print, x\y: ... (false: it's not one of ours)

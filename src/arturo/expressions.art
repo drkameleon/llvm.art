@@ -146,7 +146,7 @@ arCallOurs: function [word][
     given: arValues size found\types
     checked: []
     loop.with:'i given 'v ->
-        'checked ++ @[arExpect v (get found\types i) "`" ++ word ++ "`: its `" ++ (get found\names i) ++ "`"]
+        'checked ++ @[arExpect (arOtherArgument word v get found\types i) (get found\types i) "`" ++ word ++ "`: its `" ++ (get found\names i) ++ "`"]
     if arState\inferring -> return @["poison" found\result]
     arCall (arInner word) checked
 ]

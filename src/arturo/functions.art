@@ -48,9 +48,11 @@ arDefinitions: function [code][
         if and? ((type label) = :label) (at_ + 3) < size code [
             isFunction: (to :string get code at_ + 1) = "function"
         ]
-        unless isFunction -> arFail "only functions, in there: `name: function [x :integer][ ... ]`"
-        'found ++ @[@[to :string label get code at_ + 2 get code at_ + 3]]
-        at_: at_ + 4
+        many: 4
+        switch isFunction -> 'found ++ @[@[to :string label get code at_ + 2 get code at_ + 3]]
+                          -> many: arOtherDefinition code at_
+        if zero? many -> arFail "only functions, in there: `name: function [x :integer][ ... ]`"
+        at_: at_ + many
     ]
     found
 ]
