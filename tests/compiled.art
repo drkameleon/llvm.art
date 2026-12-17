@@ -98,6 +98,101 @@ code: [
             if n > 100 -> return n
         ]
     ]
+    ; blocks of numbers
+    total: function [xs [:floating]][
+        t: 0.0
+        loop xs 'x -> t: t + x
+        t
+    ]
+    weighted: function [xs [:integer]][
+        t: 0
+        loop.with:'i xs 'x [
+            if x = 3 -> continue
+            if x > 8 -> break
+            t: t + i * x
+        ]
+        t
+    ]
+    many: function [xs [:integer]][ (sum xs) + (product xs) + (max xs) + (min xs) + size xs ]
+    ends: function [xs [:floating]][ @[first xs last xs xs\0 xs\[(size xs) - 1] get xs 1] ]
+    doubled: function [xs [:integer]][ map xs 'x -> x * 2 ]
+    halves: function [xs [:integer]][ map.with:'i xs 'x -> i + x // 2 ]
+    squares: function [n :integer][ map 1..n 'i -> i * i ]
+    big: function [xs [:integer]][ (select xs 'x -> x > 2) ++ filter xs 'x -> x > 2 ]
+    folded: function [xs [:integer]][ (fold xs [a x] -> x + a * 10) + fold.seed: 1 xs [a x] -> a * x ]
+    countdown: function [n :integer][ @n..0 ]
+    joined: function [xs [:integer] n :integer][ (xs ++ n) ++ [1 2] ++ xs ]
+    primesUpTo: function [upto :integer][
+        found: []
+        loop 2..upto 'n [
+            good: true
+            loop found 'p [
+                if (p * p) > n -> break
+                if zero? n % p [ good: false  break ]
+            ]
+            if good -> 'found ++ n
+        ]
+        found
+    ]
+    sieve: function [n :integer][
+        marks: array.of: n + 1 1
+        marks\0: 0
+        set marks 1 0
+        i: 2
+        while [(i * i) =< n][
+            if marks\[i] = 1 [
+                j: i * i
+                while [j =< n][ marks\[j]: 0  j: j + i ]
+            ]
+            i: i + 1
+        ]
+        sum marks
+    ]
+    sorted: function [given [:floating]][
+        xs: new given
+        loop 1..(size xs) - 1 'i [
+            x: xs\[i]
+            j: i - 1
+            while [and? -> j >= 0 -> xs\[j] > x][
+                xs\[j + 1]: xs\[j]
+                j: j - 1
+            ]
+            xs\[j + 1]: x
+        ]
+        xs
+    ]
+    ; (two names for the very same block)
+    same: function [n :integer][
+        a: @[n 2 3]
+        b: a
+        b\1: 20
+        'b ++ 4
+        'a\0 * 2
+        inc 'a\2
+        a ++ b
+    ]
+    ; (what's added is seen - but not gone through)
+    growing: function [given [:integer]][
+        xs: new given
+        loop xs 'x [
+            'xs ++ x
+            xs\1: 50
+        ]
+        xs
+    ]
+    helped: function [n :integer][
+        xs: squares n
+        fillIn xs 7
+        xs
+    ]
+    fillIn: function [xs [:integer] v :integer][
+        loop 0..(size xs) - 1 'i -> xs\[i]: v + xs\[i]
+    ]
+    nothingYet: function [n :integer][
+        xs: []
+        if n > 5 -> xs: [1.5 2.5]
+        (empty? xs)? -> neg 1 -> size xs
+    ]
     reals: function [x :floating][
         (sqrt abs x) + (sin x) + (cos x) + (exp neg abs x) + (ln 1 + abs x) + tanh x
     ]
@@ -128,13 +223,41 @@ loop [
     "chosen" [7]
     "chosen" [1]
     "earlyReturn" [42]
+    "total" [@[1.5 2.25 neg 3.0]]
+    "weighted" [[1 2 3 4 9 1]]
+    "many" [[3 9 2 4]]
+    "ends" [[1.5 2.5 3.5]]
+    "doubled" [[1 2 3]]
+    "halves" [[1 2 3]]
+    "squares" [5]
+    "big" [[1 2 3 4 1]]
+    "folded" [[2 3 4]]
+    "countdown" [4]
+    "joined" [[7 8] 9]
+    "primesUpTo" [50]
+    "sieve" [1000]
+    "sorted" [@[3.5 1.5 9.0 neg 2.5 3.5]]
+    "same" [1]
+    "growing" [[1 2 3]]
+    "helped" [3]
+    "nothingYet" [3]
+    "nothingYet" [8]
     "reals" [neg 3.75]
 ] [name given][
     given: @given
     one: get native name
     result: call 'one given
-    check ~"|name|: |result|" result = call name given
+    ; (2 isn't 2.0: so, as text)
+    check ~"|name|: |result|" (to :string result) = to :string call name given
 ]
+
+; (Arturo wouldn't take an empty one for an [:integer] - we do)
+check "an empty block" and? [] = native\doubled []
+                            0.0 = native\total []
+
+given: [3.5 1.5 2.5]
+check "what it's been given, stays as it is" and? [1.5 2.5 3.5] = native\sorted given
+                                                 [3.5 1.5 2.5] = given
 
 ;---------------------------
 ; The same result - or an error
@@ -156,6 +279,13 @@ native: compiled [
     nested: function [a :integer b :integer][ 1 + times a b ]
     maybe: function [n :integer][ if n > 0 -> return n ]
     nothing_: function [n :integer][ n: n + 1  return ]
+    getAt: function [xs [:integer] i :integer][ xs\[i] ]
+    getLast: function [xs [:integer]][ last xs ]
+    highest: function [xs [:integer]][ max xs ]
+    all_: function [xs [:integer]][ sum xs ]
+    spoil: function [xs [:integer]][ xs\0: 5  xs ]
+    lengthen: function [xs [:integer]][ 'xs ++ 5  xs ]
+    zeros: function [n :integer][ array.of: n 0.0 ]
 ]!
 most: 9223372036854775807
 least: neg most + 1
@@ -176,6 +306,16 @@ check "to :integer: too big" fails? arithmeticError "doesn't fit" [ native\whole
 check "too deep" fails? arithmeticError "too many times" [ native\endless 1 ]
 check "without a result" fails? arithmeticError "without giving anything back" [ native\maybe 0 ]
 check "...with one" 5 = native\maybe 5
+check "a block: too far" fails? indexError "getAt: there's nothing at that position" [ native\getAt [1 2 3] 3 ]
+check "a block: too early" fails? indexError "nothing at that position" [ native\getAt [1 2 3] neg 1 ]
+check "a block: nothing in there" fails? indexError "nothing at that position" [ native\getLast [] ]
+check "max: nothing in there" fails? arithmeticError "`max`: there's nothing in there" [ native\highest [] ]
+check "sum: too big" fails? arithmeticError "doesn't fit" [ native\all_ @[most 1] ]
+check "what's been given: set" fails? arithmeticError "isn't its own to change" [ native\spoil [1 2] ]
+check "what's been given: added to" fails? arithmeticError "isn't its own to change" [ native\lengthen [1 2] ]
+check "array: how many?" fails? arithmeticError "can't be negative" [ native\zeros neg 1 ]
+check "array: too many" fails? arithmeticError "not enough memory" [ native\zeros most ]
+check "...but that's fine" [0.0 0.0] = native\zeros 2
 check "& everything still works" 7 = native\plus 3 4
 check "only what's been asked for" ["one"] = keys compiled [one: function [][ 1 ]]
 
@@ -186,7 +326,17 @@ check "only what's been asked for" ["one"] = keys compiled [one: function [][ 1 
 loop [
     "there's no `foo`"          [f: function [n :integer][ foo n ]]
     "there's no text"           [f: function [n :integer][ "hello" ]]
-    "there are no blocks"       [f: function [n :integer][ [1 2 3] ]]
+    "a block of what"           [f: function [xs :block][ size xs ]]
+    "it can't take that type"   [f: function [xs [:string]][ size xs ]]
+    "all numbers should be"     [f: function [n :integer][ [1 2.5] ]]
+    "what's `n` for, in a block" [f: function [n :integer][ [n 2] ]]
+    "either :integer or :floating" [f: function [n :integer][ map 1..n 'i -> i > 2 ]]
+    "what's being added should be :integer" [f: function [n :integer][ xs: [1 2]  'xs ++ 1.5  xs ]]
+    "what goes in the block should be :floating" [f: function [n :integer][ xs: [1.5 2.5]  xs\0: n  xs ]]
+    "only one by one"           [f: function [n :integer][ [1 2] + n ]]
+    "it's `xs\[i]`"            [f: function [i :integer][ xs: [1 2]  xs\i ]]
+    "there should be a block"   [f: function [n :integer][ size n ]]
+    "goes through a block"      [f: function [n :integer][ loop n 'i [ n: i ]  n ]]
     "`print`"                   [f: function [n :integer][ print n ]]
     "what type is `n`"          [f: function [n][ n ]]
     "only :integer"             [f: function [n :string][ 1 ]]
