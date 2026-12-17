@@ -1,0 +1,208 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/compiled/blocks/through.art
+;===============================================
+
+; Going through blocks - or ranges - one by one
+
+; whatever there is to go through: a block - or a range
+blockSource: function [][
+    start: arExpression
+    unless arNext? :symbol ".." -> return blockThrough start
+    arSkip
+    f: arState\f
+    stop: arExpect arExpression :i64 "where the range goes to"
+    start: arExpect start :i64 "where the range starts from"
+    up: irCompare f "sle" start stop
+    distance: irSelect f up (irBinary f "sub" stop start) irBinary f "sub" start stop
+    #[
+        isRange: true
+        start: start
+        step: irSelect f up irConst 1 irConst neg 1
+        count: irBinary f "add" distance irConst 1
+        t: :i64
+    ]
+]
+
+blockThrough: function [v][
+    header: blockHeader v
+    t: blockItem v\1
+    ; (an empty one, forever? Then, it doesn't really matter)
+    if and? (null? t) not? arState\inferring -> t: :i64
+    #[isRange: false header: header count: blockSize header t: t]
+]
+
+; from here up to `blockWalkOn`: what to do with each one
+blockWalk: function [s][
+    f: arState\f
+    at_: arVariable :i64
+    irStore f irConst 0 at_
+    again: irLabel f "again"
+    inside: irLabel f "inside"
+    next_: irLabel f "next"
+    outside: irLabel f "after"
+    irJump f again
+    arAt again
+    i: irLoad f at_
+    irBranch f (irCompare f "ult" i s\count) inside outside
+    arAt inside
+    v: null
+    switch s\isRange -> v: irBinary f "add" s\start irBinary f "mul" i s\step
+                     -> v: blockRead (blockNumbers s\header) i s\t
+    #[i: i v: v at_: at_ again: again next_: next_ outside: outside]
+]
+
+blockWalkOn: function [w][
+    f: arState\f
+    irJump f w\next_
+    arAt w\next_
+    irStore f (irBinary f "add" w\i irConst 1) w\at_
+    irJump f w\again
+    arAt w\outside
+]
+
+; .with: 'i
+blockPosition: function [][
+    unless arNext? :attributelabel "with" -> return null
+    arSkip
+    to :string arTake
+]
+
+; 'x, [x] or [a x]
+blockNames: function [many what][
+    names: arTake
+    if (type names) = :literal -> names: @[names]
+    unless (type names) = :block -> arFail "`" ++ what ++ "` needs a name for what it takes: e.g. 'x"
+    if many <> size names -> arFail "`" ++ what ++ "` with numbers: it takes " ++ (to :string many) ++ " - not " ++ to :string size names
+    map names 'one -> to :string one
+]
+
+; what to do with each one: its value
+blockBody: function [name_ position w what][
+    earlier: arShadow name_ w\v
+    beforeThat: null
+    unless null? position -> beforeThat: arShadow position w\i
+    ; (there's no way to `break` out of these)
+    loops: arState\loops
+    arState\loops: []
+    v: arNeeded arBody "what `" ++ what ++ "` does"
+    arState\loops: loops
+    unless null? position -> arRestore position beforeThat
+    arRestore name_ earlier
+    v
+]
+
+; loop xs 'x [...]
+blockLoop: function [start position][
+    if not? or? (null? start\1) blockType? start\1 ->
+        arFail "`loop` goes through a block - or from a number to another one: e.g. `loop 1..10 'i`"
+    s: blockThrough start
+    name_: first blockNames 1 "loop"
+    w: blockWalk s
+    earlier: arShadow name_ w\v
+    beforeThat: null
+    unless null? position -> beforeThat: arShadow position w\i
+    arRepeated w\next_ w\outside
+    unless null? position -> arRestore position beforeThat
+    arRestore name_ earlier
+    blockWalkOn w
+    true
+]
+
+; map xs 'x -> ...
+blockMap: function [][
+    position: blockPosition
+    s: blockSource
+    name_: first blockNames 1 "map"
+    header: blockMake s\count
+    numbers: blockNumbers header
+    w: blockWalk s
+    v: blockBody name_ position w "map"
+    ignored: blockWrite numbers w\i v
+    blockWalkOn w
+    blockResize header s\count
+    blockValue header blockOf v\1
+]
+
+; select xs 'x -> ... (& filter: all the others)
+blockSelect: function [what][
+    position: blockPosition
+    s: blockSource
+    name_: first blockNames 1 what
+    f: arState\f
+    header: blockMake s\count
+    numbers: blockNumbers header
+    found: arVariable :i64
+    irStore f irConst 0 found
+    w: blockWalk s
+    wanted: arExpect (blockBody name_ position w what) :logical "what `" ++ what ++ "` does"
+    if what = "filter" -> wanted: arNot wanted
+    ; (there's always room for one more: so, write it anyway)
+    so_: irLoad f found
+    ignored: blockWrite numbers so_ w\v
+    irStore f (irBinary f "add" so_ irCast f "zext" wanted :i64) found
+    blockWalkOn w
+    blockResize header irLoad f found
+    blockValue header blockOf s\t
+]
+
+; fold.seed: 1 xs [a x] -> a * x
+blockFold: function [][
+    seed: null
+    if arNext? :attributelabel "seed" [
+        arSkip
+        seed: arExpression
+    ]
+    s: blockSource
+    names: blockNames 2 "fold"
+    if null? seed -> seed: blockZero s\t
+    earlier: arShadow names\0 seed
+    p: get arState\variables names\0
+    w: blockWalk s
+    v: blockBody names\1 null w "fold"
+    unless null? p -> irStore arState\f (arExpect v p\2 "what `fold` does (see: `.seed`)") p
+    blockWalkOn w
+    result: arUnknown
+    unless null? p -> result: irLoad arState\f p
+    arRestore names\0 earlier
+    result
+]
+
+blockZero: function [t][
+    if null? t -> return arUnknown
+    if t = :f64 -> return irConst 0.0
+    irConst 0
+]
+
+; sum, product, max, min
+blockAll: function [what][
+    s: blockSource
+    if null? s\t -> return arUnknown
+    f: arState\f
+    result: arVariable s\t
+    start: blockZero s\t
+    if what = "product" -> start: arConvert (irConst 1) s\t
+    if in? what ["max" "min"] [
+        arStopIf (irCompare f "eq" s\count irConst 0) "`" ++ what ++ "`: there's nothing in there"
+        switch s\isRange -> start: s\start
+                         -> start: blockRead (blockNumbers s\header) (irConst 0) s\t
+    ]
+    irStore f start result
+    w: blockWalk s
+    so_: irLoad f result
+    better: null
+    if what = "sum" -> so_: arOperation "+" so_ w\v
+    if what = "product" -> so_: arOperation "*" so_ w\v
+    if what = "max" -> better: arOperation ">" w\v so_
+    if what = "min" -> better: arOperation "<" w\v so_
+    unless null? better -> so_: irSelect f better w\v so_
+    irStore f so_ result
+    blockWalkOn w
+    irLoad f result
+]
