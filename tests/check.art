@@ -1,0 +1,106 @@
+;===============================================
+; LLVM IR, as text: no LLVM needed
+;
+;   arturo tests/check.art
+;===============================================
+
+import 'llvm!
+
+check: function [what :string ok :logical][
+    unless ok -> panic.unstyled ~"✘ |what|"
+    print ~"✔ |what|"
+]
+
+; does it fail - & say that?
+fails?: function [words :string action :block][
+    err: try action
+    and? -> error? err
+         -> contains? err\message words
+]
+
+;---------------------------
+; Types
+;---------------------------
+
+check "types: numbers" ["i8" "i16" "i32" "i64" "i8" "i64" "float" "double" "i1" "ptr" "void"] =
+    map [:i8 :i16 :i32 :i64 :u8 :csize :f32 :f64 :logical :pointer :nothing] 'one -> irType one
+check "types: Arturo's own" ["i64" "double" "ptr"] = map [:integer :floating :string] 'one -> irType one
+check "types: arrays" "[4 x [2 x i32]]" = irType [4 [2 :i32]]
+check "types: structs" "{ i32, [2 x double], { i8 } }" = irType [:i32 [2 :f64] [:i8]]
+check "types: structs, with names" "{ i32, ptr }" = irType [x :i32 next :pointer]
+check "types: LLVM's own" "x86_fp80" = irType "x86_fp80"
+check "types: any integer" "i129" = irInteger 129
+check "types: vectors" "<4 x float>" = irVector 4 :f32
+check "types: none like that" fails? "there's no such type" [irType :date]
+
+;---------------------------
+; Constants
+;---------------------------
+
+check "constants: what they are" ["i64 42" "double 1.5" "i1 true" "ptr null"] =
+    map @[irConst 42, irConst 1.5, irConst true, irConst null] 'one -> irTyped one
+check "constants: big & small" ["1.0e+300" "0x3E112E0BE826D695"] =
+    @[first irConst 1e300, irBits 0.000000001]
+check "constants: infinite" "0x7FF0000000000000" = first irConst infinite
+check "constants: :f32, always exact" "0x3FB99999A0000000" = first irConstAs :f32 0.1
+check "constants: an integer, as a floating-point number" "3.0" = first irConstAs :f64 3
+check "constants: arrays" "[i32 1, i32 -2]" = first irConstAs [2 :i32] @[1 neg 2]
+check "constants: structs" "{ i8 65, [2 x double] [double 1.0, double 2.5] }" = first irConstAs [a :i8 b [2 :f64]] [65 [1 2.5]]
+check "constants: vectors" "<i16 1, i16 2>" = first irConstAs "<2 x i16>" [1 2]
+check "constants: all zeros" "zeroinitializer" = first irConstAs [4 :i32] null
+check "constants: LLVM's own" "poison" = first irConstAs :i32 "poison"
+check "constants: not of that type" and? fails? "that's not i32" [irConstAs :i32 1.5]
+                                         fails? "that's not ptr" [irConstAs :pointer 1]
+
+; (LLVM only takes a :f32 if it's an exact one: is it the same one C has?)
+import.library "m"
+exactly: foreign 'fabsf [x :f32] :f32
+loop 1..5000 'i [
+    x: (random 0.0 1.0) * 10.0 ^ random neg 47 39
+    unless (irRounded x) = exactly x ->
+        panic.unstyled ~"✘ constants: rounding |x|"
+]
+print "✔ constants: rounding, as C does"
+
+;---------------------------
+; Programs
+;---------------------------
+
+p: irProgram "sample"
+check "text: the same one, just once" (irText p "a") = irText p "a"
+discard irText p "|1 + 1| \"quoted\" \\ é\n\t"
+check "text: escaped" contains? irCode p {c"\7C1 + 1\7C \22quoted\22 \5C é\0A\09\00"}
+check "text: its size, in bytes" contains? irCode p "[24 x i8]"
+
+node: irStruct p "node" [value :i64 next :pointer]
+check "structs: with a name" contains? irCode p {%"node" = type { i64, ptr }}
+check "structs: taken" fails? "already a type" [irStruct p "node" [:i8]]
+discard irGlobal p "first" node [7 null]
+check "globals: a struct with a name" contains? irCode p {@"first" = global %"node" { i64 7, ptr null }}
+
+irDeclare p "puts" :i32 [:pointer]
+irDeclare p "puts" :i32 [:pointer]
+check "functions: declared once" 2 = size split.by: {declare i32 @"puts"(ptr)} irCode p
+mine: irFunction p "puts" :i32 [text :pointer]
+irReturn mine irConstAs :i32 0
+check "functions: written, after all" not? contains? irCode p "declare"
+check "functions: taken" fails? "already a function" [irFunction p "puts" :i32 []]
+
+;---------------------------
+; Mistakes
+;---------------------------
+
+f: irFunction p "mistaken" :i64 [a :i64 b :f64]
+check "mistakes: what's not a parameter" fails? "no parameter called c" [irParam f 'c]
+check "mistakes: two types" fails? "needs two of the same type" [irBinary f "add" irParam f 'a irParam f 'b]
+check "mistakes: not for that type" fails? "there's no `add` for double" [irBinary f "add" irParam f 'b irParam f 'b]
+check "mistakes: no such function" fails? "no function called nothing" [irCall f "nothing" []]
+check "mistakes: how many arguments" fails? "takes 1 arguments" [irCall f "puts" []]
+check "mistakes: which argument" fails? "argument 1 of" [irCall f "puts" @[irConst 1]]
+check "mistakes: what's returned" fails? "should be i64" [irReturn f irConst 1.5]
+check "mistakes: to where?" fails? "where does" [irLoad f irConst null]
+check "mistakes: no such field" fails? "there's no `z`" [irField f irPointing irConst null [x :i32] 'z]
+check "mistakes: a block without an end" fails? "has no end" [irCode p]
+check "mistakes: ...before another one" fails? "has no end" [irAt f "next"]
+irReturn f irConst 1
+check "mistakes: after the end" fails? "has already ended" [irReturn f irConst 1]
