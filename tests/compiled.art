@@ -1,0 +1,204 @@
+;===============================================
+; Compiled: plain Arturo functions, made native
+;
+;   arturo tests/compiled.art
+;===============================================
+
+import "llvm/compiled"!
+
+check: function [what :string ok :logical][
+    unless ok -> panic.unstyled ~"✘ |what|"
+    print ~"✔ |what|"
+]
+
+fails?: function [kind :errorKind words :string action :block][
+    err: try action
+    and? -> error? err
+         -> and? -> err\kind = kind
+                 -> contains? err\message words
+]
+
+;---------------------------
+; The same code, both ways
+;---------------------------
+
+code: [
+    fib: function [n :integer][
+        if n < 2 -> return n
+        (fib n - 1) + fib n - 2
+    ]
+    isEven: function [n :integer][
+        if n = 0 -> return true
+        isOdd n - 1
+    ]
+    isOdd: function [n :integer][
+        (n = 0)? -> false -> isEven n - 1
+    ]
+    collatz: function [n :integer][
+        steps_: 0
+        while [n <> 1][
+            switch even? n -> n: n / 2
+                           -> n: 1 + n * 3
+            inc 'steps_
+        ]
+        steps_
+    ]
+    ; (its variable is its own: the other `i` is still there, later on)
+    shadows: function [n :integer][
+        i: 100
+        total: 0
+        loop 1..n 'i -> total: total + i
+        total + i
+    ]
+    position: function [n :integer][
+        total: 0
+        loop.with:'i 10..n 'x -> total: total + i * x
+        total
+    ]
+    primes: function [upto :integer][
+        found: 0
+        loop 2..upto 'n [
+            divisor: 2
+            isPrime: true
+            while [(divisor * divisor) =< n][
+                if zero? n % divisor [
+                    isPrime: false
+                    break
+                ]
+                divisor: divisor + 1
+            ]
+            unless isPrime -> continue
+            found: found + 1
+        ]
+        found
+    ]
+    mean: function [a :integer b :integer][ (a + b) // 2 ]
+    area: function [r :floating][ pi * r ^ 2 ]
+    mixed: function [n :integer x :floating][
+        result: 0.0
+        if and? [n <> 0][(10 / n) > 2] -> result: x * n
+        if or? -> n = 0 -> (10 / n) < 2 -> result: result - 1
+        result
+    ]
+    bits: function [a :integer b :integer][
+        (shl (and a b) 2) + (shr (or a b) 1) + (xor a b) + not a
+    ]
+    rounded: function [x :floating][
+        (floor x) + (ceil x) + (to :integer x) + to :integer round x
+    ]
+    powers: function [a :integer b :integer][ (a ^ b) - neg a ]
+    chosen: function [n :integer][
+        result: switch n > 10 -> 1
+                              -> (n > 5)? -> 2 -> 3
+        result
+    ]
+    earlyReturn: function [n :integer][
+        while [true][
+            n: n + 1
+            if n > 100 -> return n
+        ]
+    ]
+    reals: function [x :floating][
+        (sqrt abs x) + (sin x) + (cos x) + (exp neg abs x) + (ln 1 + abs x) + tanh x
+    ]
+]
+
+do code
+native: compiled code!
+
+loop [
+    "fib" [20]
+    "isEven" [10]
+    "isEven" [7]
+    "collatz" [27]
+    "shadows" [10]
+    "shadows" [neg 3]
+    "position" [15]
+    "primes" [2000]
+    "mean" [3 4]
+    "area" [1.5]
+    "mixed" [0 2.5]
+    "mixed" [3 2.5]
+    "mixed" [7 2.5]
+    "bits" [12345 neg 678]
+    "rounded" [2.7]
+    "rounded" [neg 2.7]
+    "powers" [neg 3 5]
+    "chosen" [11]
+    "chosen" [7]
+    "chosen" [1]
+    "earlyReturn" [42]
+    "reals" [neg 3.75]
+] [name given][
+    given: @given
+    one: get native name
+    result: call 'one given
+    check ~"|name|: |result|" result = call name given
+]
+
+;---------------------------
+; The same result - or an error
+;---------------------------
+
+native: compiled [
+    plus: function [a :integer b :integer][ a + b ]
+    times: function [a :integer b :integer][ a * b ]
+    power: function [a :integer b :integer][ a ^ b ]
+    over: function [a :integer b :integer][ a / b ]
+    rest_: function [a :integer b :integer][ a % b ]
+    ratio: function [a :floating b :floating][ a / b ]
+    opposite: function [a :integer][ neg a ]
+    whole: function [x :floating][ to :integer x ]
+    endless: function [n :integer][
+        if n = neg 1 -> return 0
+        1 + endless n + 1
+    ]
+    nested: function [a :integer b :integer][ 1 + times a b ]
+    maybe: function [n :integer][ if n > 0 -> return n ]
+    nothing_: function [n :integer][ n: n + 1  return ]
+]!
+most: 9223372036854775807
+least: neg most + 1
+
+check "fits" most = native\plus most - 1 1
+check "`+`: too big" fails? arithmeticError "plus: `+`: the result doesn't fit" [ native\plus most 1 ]
+check "`*`: too big" fails? arithmeticError "doesn't fit" [ native\times most 2 ]
+check "`*`: too big, further in" fails? arithmeticError "times: `*`" [ native\nested most 2 ]
+check "`^`: too big" fails? arithmeticError "`^`: the result doesn't fit" [ native\power 10 19 ]
+check "`^`: fits" 1000000000000000000 = native\power 10 18
+check "`^`: negative" fails? arithmeticError "negative" [ native\power 2 neg 1 ]
+check "`/`: by zero" fails? arithmeticError "over: `/`: division by zero" [ native\over 1 0 ]
+check "`%`: by zero" fails? arithmeticError "division by zero" [ native\rest_ 1 0 ]
+check "`/`: by zero, floating" fails? arithmeticError "division by zero" [ native\ratio 1.0 0.0 ]
+check "`/`: the smallest one, by -1" fails? arithmeticError "doesn't fit" [ native\over least neg 1 ]
+check "neg: the smallest one" fails? arithmeticError "doesn't fit" [ native\opposite least ]
+check "to :integer: too big" fails? arithmeticError "doesn't fit" [ native\whole 1.0e30 ]
+check "too deep" fails? arithmeticError "too many times" [ native\endless 1 ]
+check "without a result" fails? arithmeticError "without giving anything back" [ native\maybe 0 ]
+check "...with one" 5 = native\maybe 5
+check "& everything still works" 7 = native\plus 3 4
+
+;---------------------------
+; What it can't do
+;---------------------------
+
+loop [
+    "there's no `foo`"          [f: function [n :integer][ foo n ]]
+    "there's no text"           [f: function [n :integer][ "hello" ]]
+    "there are no blocks"       [f: function [n :integer][ [1 2 3] ]]
+    "`print`"                   [f: function [n :integer][ print n ]]
+    "what type is `n`"          [f: function [n][ n ]]
+    "only :integer"             [f: function [n :string][ 1 ]]
+    "only functions"            [x: 5]
+    "there are two"             [f: function [n :integer][ 1 ]  f: function [n :integer][ 2 ]]
+    "no way to tell"            [f: function [n :integer][ 1 + f n ]]
+    "`x` should be :integer"    [f: function [n :integer][ x: 1  x: 2.5  x ]]
+    "should be :logical"        [f: function [n :integer][ if n -> return 1  2 ]]
+    "its `x` should be :floating, not :integer" [g: function [x :floating][ x ]  f: function [n :integer][ g n ]]
+    "both sides should be :integer" [f: function [n :integer][ (n > 1)? -> 1 -> 2.5 ]]
+    "what it gives back"        [f: function [n :integer][ if n > 1 -> return 1.5  n ]]
+    "there's no loop"           [f: function [n :integer][ break  n ]]
+    "doesn't work with :integer & :logical" [f: function [n :integer][ n + true ]]
+    "missing at the end"        [f: function [n :integer][ 1 + ]]
+] [words code] ->
+    check ~"no: |words|" fails? compiledFailed words [ compiled code ]
