@@ -16,6 +16,7 @@
 ;   program.art         a program: types, variables & functions
 ;   functions.art       a function: blocks & what goes in them
 ;   instructions.art    ...one by one
+;   debug.art           where it comes from: for debuggers
 ;   output.art          files & executables
 ;
 ; (functions, blocks & dictionaries - nothing else: so that
@@ -26,4 +27,5 @@ import relative "values.art"!
 import relative "program.art"!
 import relative "functions.art"!
 import relative "instructions.art"!
+import relative "debug.art"!
 import relative "output.art"!

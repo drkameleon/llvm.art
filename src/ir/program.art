@@ -25,6 +25,8 @@ irProgram: function [name :string][
         texts: #[]              ; text => its name
         lines: []               ; anything else
         notes: []               ; metadata: what's in !0, !1, !2...
+        source: null            ; the file it comes from (as in debug.art)
+        unit: null
     ]
 ]
 
@@ -134,6 +136,7 @@ irAddress: function [p name :string][
 ;---------------------------
 
 irCode: function [p][
+    irTraces p
     lines: @["; " ++ replace p\name "\n" " "]
     unless null? p\target -> 'lines ++ "target triple = " ++ irQuoted p\target
     unless null? p\layout -> 'lines ++ "target datalayout = " ++ irQuoted p\layout

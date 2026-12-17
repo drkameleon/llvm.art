@@ -270,7 +270,11 @@ irUnreachable: function [f][
 ; a value that depends on where we come from: [value label value label...]
 ; (one that isn't there yet? `irFrom`, once it is)
 irPhi: function [f t from :block][
+    ; (it's not really anywhere: & we'll have to find that line again)
+    place: f\place
+    f\place: ""
     v: irResult f t "phi " ++ (irType t) ++ " "
+    f\place: place
     set f\phis (last f\code) []
     i: 0
     while [i < size from][

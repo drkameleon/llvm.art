@@ -91,6 +91,44 @@ check "metadata: one more" "!1" = irNote p "!{!0}"
 check "metadata: ...in there" contains? irCode p "!0 = !{!\"hello\"}\n!1 = !{!0}"
 
 ;---------------------------
+; For debuggers
+;---------------------------
+
+f: irFunction p "nowhere" :nothing []
+irPlace f 1 1
+irWatch f "x" irVariable f :i64
+irReturn f null
+check "debug: no source, nothing there" not? contains? irCode p "DI"
+
+p: irProgram "debug"
+irSource p "demo.toy" "/home/me"
+irDeclare p "puts" :i32 [:string]
+f: irFunction p "main" :i32 [n :i32]
+discard irCall f "puts" @[irText p "hello"]
+irPlace f 3 5
+x: irVariable f :i32
+irStore f (irParam f 'n) x
+irWatch f "n" x
+irPlace f 4 1
+irWatch f "y" irVariable f :f64
+irReturn f irLoad f x
+irSource p "other.toy" "/home/me"
+g: irFunction p "other" :nothing []
+irPlace g 7 0
+irReturn g null
+irSource p "demo.toy" "/home/me"
+
+check "debug: the file" contains? irCode p {DIFile(filename: "demo.toy", directory: "/home/me")}
+check "debug: each file, just once" 3 = size split.by: "DIFile(" irCode p
+check "debug: where a function is" contains? irCode p {DISubprogram(name: "main", scope: !0, file: !0, line: 3}
+check "debug: ...in another file" contains? irCode p {DISubprogram(name: "other", scope: !5, file: !5, line: 7}
+check "debug: not from anywhere" contains? irCode p "(ptr @text.0), !dbg !DILocation(line: 0, scope: !4)"
+check "debug: where an instruction is" contains? irCode p "ret i32 %t4, !dbg !DILocation(line: 4, column: 1, scope: !4)"
+check "debug: a parameter" contains? irCode p {DILocalVariable(name: "n", arg: 1, scope: !4, file: !0, line: 3}
+check "debug: a variable" contains? irCode p {DILocalVariable(name: "y", scope: !4, file: !0, line: 4, type: !DIBasicType(name: "f64"}
+check "debug: where is it?" fails? "where does" [irWatch f "z" irConst null]
+
+;---------------------------
 ; Mistakes
 ;---------------------------
 
