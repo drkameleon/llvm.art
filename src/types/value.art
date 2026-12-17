@@ -1,0 +1,184 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/types/value.art
+;===============================================
+
+; The result of something, inside a routine: we don't know what it is
+; yet - but we can already do things with it. Every operation is one
+; more instruction
+define :irValue [
+    init: method [f v][
+        \f: f
+        \v: v
+    ]
+
+    ;-- what users call
+
+    is: method [operator :symbolliteral other][
+        ;; description: « compare with another value, or a number - with one of: = <> < > =< >=
+        ;; returns: :irValue
+        ;; example: {
+        ;;      f\given n\is '< 2 $[] -> f\give n
+        ;; }
+
+        ; (signed, floating-point, unsigned)
+        all_: #[
+            "=":    ["eq" "oeq" "eq"]
+            "<>":   ["ne" "une" "ne"]
+            "<":    ["slt" "olt" "ult"]
+            ">":    ["sgt" "ogt" "ugt"]
+            "=<":   ["sle" "ole" "ule"]
+            ">=":   ["sge" "oge" "uge"]
+        ]
+        sign: to :string operator
+        unless key? all_ sign ->
+            throw.as: llvmInvalid ~"how to compare with `|sign|`? One of: = <> < > =< >="
+
+        \made irCompare \f (\whichever get all_ sign) \it \same other
+    ]
+
+    op: method [name :literal :string other][
+        ;; description: « any other operation between two values, by its name in LLVM: and, or, xor, shl, ashr, srem...
+        ;; returns: :irValue
+        ;; example: {
+        ;;      last: n\op 'and 1!
+        ;;      f\given last\is '= 1 $[] -> f\give 0
+        ;; }
+        \made irBinary \f (to :string name) \it \same other
+    ]
+
+    as: method [t :type][
+        ;; description: « the same value, as another type - e.g. :i64 -> :f64
+        ;; returns: :irValue
+        wanted: irType t
+        current: irType \kind
+        if wanted = current -> return \made @[first \it t]
+        \made irCast \f (\casting current wanted t) \it t
+    ]
+
+    at: method [i][
+        ;; description: « what's there, so many items after where it points to
+        ;; returns: :irValue
+        \made irLoad \f \place i
+    ]
+
+    put: method [i other][
+        ;; description: « ...put something else there
+        ;; returns: :nothing
+        p: \place i
+        irStore \f (\valueOf other p\2) p
+    ]
+
+    pointing: method [t :type :block][
+        ;; description: « the same pointer, to something else - e.g. to the first one of many numbers: `xs\pointing :f64`
+        ;; returns: :irValue
+        \made irPointing \it t
+    ]
+
+    ;-- operators
+
+    add: method [other][ \operation ["add" "fadd" "add"] other ]
+    sub: method [other][ \operation ["sub" "fsub" "sub"] other ]
+    mul: method [other][ \operation ["mul" "fmul" "mul"] other ]
+    div: method [other][ \operation ["sdiv" "fdiv" "udiv"] other ]
+    mod: method [other][ \operation ["srem" "frem" "urem"] other ]
+
+    ; (`x + 1` & `x - 1`: to Arturo, they're something else)
+    inc: method [][ \operation ["add" "fadd" "add"] 1 ]
+    dec: method [][ \operation ["sub" "fsub" "sub"] 1 ]
+
+    ; (`%` & `//`: with a number - or a constant - on the right; with
+    ; another value, Arturo doesn't let us: there, it's `op`)
+    ; (`//`: always a floating-point number - as in Arturo)
+    fdiv: method [other][
+        if \floats? -> return \operation ["" "fdiv" ""] other
+        x: \as :f64!
+        x\operation ["" "fdiv" ""] other
+    ]
+
+    neg: method [][
+        if \floats? -> return \made irUnary \f "fneg" \it
+        \made irBinary \f "sub" (irConstAs \kind 0) \it
+    ]
+
+    string: method [][
+        ~"<irValue: |irTyped \v|>"
+    ]
+
+    ;-- everything else
+
+    ; itself & its type, the way the functions in `ir` want them
+    it: method [][ \v ]
+    kind: method [][ \v\1 ]
+
+    made: method [v][ to :irValue @[\f v] ]
+
+    operation: method [ops other][
+        \made irBinary \f (\whichever ops) \it \same other
+    ]
+
+    ; for a signed number, a floating-point one - or anything else
+    whichever: method [ops][
+        if \floats? -> return ops\1
+        if \signed? -> return ops\0
+        ops\2
+    ]
+
+    ; which instruction takes us from one type to the other?
+    casting: method [current wanted t][
+        if wanted = "ptr" -> return "inttoptr"
+        if current = "ptr" -> return "ptrtoint"
+        wider: (\bitsIn wanted) > \bitsIn current
+        if irFloat? wanted [
+            if \floats? -> return (wider)? -> "fpext" -> "fptrunc"
+            if \signed? -> return "sitofp"
+            return "uitofp"
+        ]
+        if \floats? -> return (\unsignedType? t)? -> "fptoui" -> "fptosi"
+        unless wider -> return "trunc"
+        if \signed? -> return "sext"
+        "zext"
+    ]
+
+    ; one of ours, or of Arturo's
+    valueOf: method [x t][
+        if object? x -> return x\it
+        irConstAs t x
+    ]
+    same: method [x][ \valueOf x \kind ]
+    place: method [i][ irOffset \f \it \valueOf i :i64 ]
+
+    floats?: method [][ irFloat? irType \kind ]
+    signed?: method [][ not? \unsignedType? \kind ]
+    unsignedType?: method [t][ in? t [:u8 :u16 :u32 :u64 :logical :pointer] ]
+    bitsIn: method [written][
+        floats: #[half: 16 bfloat: 16 float: 32 double: 64 x86_fp80: 80 fp128: 128 ppc_fp128: 128]
+        if key? floats written -> return get floats written
+        to :integer drop written        ; "i64"
+    ]
+]
+
+; ...& one that can change: what we keep is where it is - so, every time
+; it's used, it's whatever is in there
+define :irVariable is :irValue [
+    become: method [x][
+        ;; description: « give it another value
+        ;; returns: :nothing
+        irStore \f (\same x) \v
+    ]
+
+    string: method [][
+        ~"<irVariable: |irType \kind|>"
+    ]
+
+    ;-- everything else
+
+    it: method [][ irLoad \f \v ]
+    kind: method [][ \v\2 ]
+]

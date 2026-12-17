@@ -1,0 +1,165 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/types/routine.art
+;===============================================
+
+import ./"value.art"
+
+; A function that we're still writing. Whatever it takes
+; can be one of its values - or a plain number
+define :routine [
+    init: method [p name params returns][
+        \p: p
+        \f: irFunction p name returns params
+    ]
+
+    ;-- what users call
+
+    param: method [which :literal :string :integer][
+        ;; description: « one of its parameters: by name, or by position
+        ;; options: [
+        ;;      to: :type :block « it's a pointer: to what?
+        ;; ]
+        ;; returns: :irValue
+        ;; example: {
+        ;;      xs: f\param.to: :f64 'xs!
+        ;;      f\give (xs\at 0) + xs\at 1
+        ;; }
+        there: attr 'to
+        found: irParam \f which
+        unless null? there -> found: irPointing found there
+        \made found
+    ]
+
+    number: method [t :type :block x][
+        ;; description: « a constant, of given type
+        ;; returns: :irValue
+        \made irConstAs t x
+    ]
+
+    text: method [content :string][
+        ;; description: « a text, the way C wants it
+        ;; returns: :irValue
+        \made irText \p content
+    ]
+
+    give: method [x][
+        ;; description: « that's its result: return it (null: nothing)
+        ;; returns: :nothing
+        (null? x)? -> irReturn \f null
+                   -> irReturn \f \valueOf x \f\returns
+    ]
+
+    call: method [name :literal :string arguments :block][
+        ;; description: « call another function (or itself) & get what it returns
+        ;; returns: :irValue :null
+        called: to :string name
+        unless key? \p\signatures called ->
+            throw.as: llvmInvalid ~"there's no function called `|called|`: neither a routine, nor declared with `uses`"
+
+        types: get get \p\signatures called 1
+        given: map.with:'i arguments 'one ->
+            (i < size types)? -> \valueOf one types\[i] -> \valueOf one null
+        result: irCall \f called given
+        (null? result)? -> null -> \made result
+    ]
+
+    variable: method [t :type :block start][
+        ;; description: « something that can change - with `become`. Other than that, same as any other value
+        ;; returns: :irVariable
+        p: irVariable \f t
+        irStore \f (\valueOf start t) p
+        to :irVariable @[\f p]
+    ]
+
+    room: method [t :type :block count][
+        ;; description: « room for that many, until it returns: a pointer to the first one
+        ;; returns: :irValue
+        \made irAllocate \f t \valueOf count :i64
+    ]
+
+    ; (code that's given to us may use any name at all for its own
+    ; variables: so, ours - where we run it - end in `_`)
+
+    given: method [condition_ yes_ :function][
+        ;; description: « do this, only if that's true
+        ;; returns: :nothing
+        ;; example: {
+        ;;      f\given n\is '< 2 $[] -> f\give n
+        ;; }
+        then_: irLabel \f "then"
+        after_: irLabel \f "after"
+        irBranch \f (\valueOf condition_ :logical) then_ after_
+        discard \branch then_ after_ 'yes_
+        irAt \f after_
+    ]
+
+    either: method [condition_ yes_ :function no_ :function][
+        ;; description: « do the one, or the other
+        ;; returns: :nothing
+        then_: irLabel \f "then"
+        else_: irLabel \f "else"
+        after_: irLabel \f "after"
+        irBranch \f (\valueOf condition_ :logical) then_ else_
+        first_: \branch then_ after_ 'yes_
+        second_: \branch else_ after_ 'no_
+
+        ; (they both return? Then, there's nothing after it)
+        unless and? first_ second_ -> irAt \f after_
+    ]
+
+    repeat: method [condition_ :function body_ :function][
+        ;; description: « do that again & again, for as long as it's true
+        ;; returns: :nothing
+        ;; example: {
+        ;;      f\repeat $[] -> i\is '< n
+        ;;               $[] -> i\become i + 1
+        ;; }
+        again_: irLabel \f "again"
+        inside_: irLabel \f "inside"
+        after_: irLabel \f "after"
+        irJump \f again_
+        irAt \f again_
+        going_: call 'condition_ []
+        irBranch \f (\valueOf going_ :logical) inside_ after_
+        discard \branch inside_ again_ 'body_
+        irAt \f after_
+    ]
+
+    raw: method [t :type :block line :string][
+        ;; description: « an instruction, as it is in LLVM: for whatever there's no word for
+        ;; returns: :irValue :null
+        result: irRaw \f t line
+        (null? result)? -> null -> \made result
+    ]
+
+    string: method [][
+        ~"<routine: |\f\name|>"
+    ]
+
+    ;-- everything else
+
+    made: method [v][ to :irValue @[\f v] ]
+
+    valueOf: method [x t][
+        if object? x -> return x\it
+        if null? t -> return irConst x
+        irConstAs t x
+    ]
+
+    ; a block of it: the code, & where to go next
+    ; (unless it's gone somewhere else already: has it?)
+    branch: method [label_ next_ code_][
+        irAt \f label_
+        call code_ []
+        ended_: not? \f\open
+        unless ended_ -> irJump \f next_
+        ended_
+    ]
+]

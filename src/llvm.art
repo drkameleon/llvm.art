@@ -52,8 +52,8 @@ export module [
     ; Public
     ;---------------------------
 
-    program: method.public [source :string :binary :dictionary][
-        ;; description: « a program, out of its IR - ours (`irProgram`), as text, or as bitcode: `optimize` it, `run` it, or `write` it to a file. If there's something wrong with it, it's an error: with where & why
+    program: method.public [source :literal :string :binary :dictionary][
+        ;; description: « a new program, by that name, for us to write - or one that's written already: its IR (as text, as bitcode or from `irProgram`). Then: `optimize` it, `run` it, or `write` it to a file. If there's something wrong with it, it's an error: with where & why
         ;; returns: :program
         ;; example: {
         ;;      demo: program {
@@ -64,8 +64,8 @@ export module [
         ;;      }!
         ;;
         ;;      demo\optimize
-        ;;      square: demo\run\square!
-        ;;      print square 7                  ; => 49
+        ;;      native: demo\run!
+        ;;      print native\square 7           ; => 49
         ;;
         ;;      demo\write "square.o"
         ;; }

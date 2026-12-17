@@ -10,6 +10,7 @@
 ;===============================================
 
 import ./"machine.art"
+import ./"routine.art"
 
 ; how LLVM compiles a symbol we give it: its name & its address
 define :jitSymbol [name :pointer address :pointer flags :u8 targetFlags :u8]
@@ -17,8 +18,17 @@ define :jitSymbol [name :pointer address :pointer flags :u8 targetFlags :u8]
 define :program [
     init: method [llvm source][
         \llvm: llvm
-        \signatures: (dictionary? source)? -> source\signatures -> #[]
         \jits: []
+
+        ; (one that we're still writing? `written`: what we had, last time we looked)
+        \draft: case type source [
+            :dictionary -> source
+            :literal -> irProgram to :string source
+            any -> null
+        ]
+        \written: null
+        \handle: null
+        \closed: false
 
         ; (the one the JIT wants: since LLVM 21, we get it the other way around)
         switch llvm\major < 21 [
@@ -29,11 +39,41 @@ define :program [
             \shared: llvm\orcCreateNewThreadSafeContextFromLLVMContext \context
         ]
         \here: to :machine [llvm null llvm\codeGenOptLevel\default]
-        \handle: \parsed (dictionary? source)? -> irCode source -> source
-        \check
+        case type source [
+            :literal []
+            :dictionary [discard \opened]
+            any [
+                \handle: \parsed source
+                \check
+            ]
+        ]
     ]
 
     ;-- what users call
+
+    routine: method [name :literal :string params :block returns :type :block][
+        ;; description: « another function in there, for us to write (parameters & result: as with `foreign`)
+        ;; returns: :routine
+        ;; example: {
+        ;;      demo: program 'demo!
+        ;;      f: demo\routine 'twice [n :i64] :i64!
+        ;;      n: f\param 'n
+        ;;      f\give n + n
+        ;;
+        ;;      native: demo\run!
+        ;;      print native\twice 21            ; => 42
+        ;; }
+        to :routine @[\drafted to :string name params returns]
+    ]
+
+    uses: method [name :literal :string params :block returns :type :block][
+        ;; description: « a function that's somewhere else: in C's library, in another file, or ours (see: `runWith`)
+        ;; returns: :nothing
+        ;; example: {
+        ;;      demo\uses 'printf [:string ...] :i32
+        ;; }
+        irDeclare \drafted (to :string name) returns params
+    ]
 
     ir: method [][
         ;; description: « get program's IR, as LLVM sees it
@@ -164,18 +204,19 @@ define :program [
 
     close: method [][
         ;; description: « let go of it - & of whatever `run` has given us: it can't be called anymore (nothing happens, if it's closed already)
-        unless null? \handle [
+        unless \closed [
             loop \jits 'jit -> \fine \llvm\orcDisposeLLJIT jit
-            \llvm\disposeModule \handle
+            unless null? \handle -> \llvm\disposeModule \handle
             \here\close
             \llvm\orcDisposeThreadSafeContext \shared
             \handle: null
+            \closed: true
         ]
     ]
 
     string: method [][
-        if null? \handle -> return "<program: closed>"
-        names: join.with: ", " \functions
+        if \closed -> return "<program: closed>"
+        names: join.with: ", " (null? \draft)? -> \functions -> keys \draft\functions
         ~"<program: |names|>"
     ]
 
@@ -183,8 +224,23 @@ define :program [
 
     ; with one that's been closed, LLVM wouldn't complain: it would crash
     opened: method [][
-        if null? \handle -> throw.as: llvmFailed "the program is closed"
+        if \closed -> throw.as: llvmFailed "the program is closed"
+        unless null? \draft [
+            code: irCode \draft
+            if code <> \written [
+                unless null? \handle -> \llvm\disposeModule \handle
+                \handle: null
+                \handle: \parsed code
+                \check
+                \written: code
+            ]
+        ]
         \handle
+    ]
+
+    drafted: method [][
+        if null? \draft -> throw.as: llvmFailed "its IR is already written: for one that can be written bit by bit, start with a name - e.g. `program 'demo`"
+        \draft
     ]
 
     ; a text of LLVM's, that we have to free
@@ -289,8 +345,9 @@ define :program [
 
         ; (made with `irProgram`? Then, we know more: whether a pointer
         ; is a text, or a number has a sign)
-        if key? \signatures name [
-            known: \signatures\[name]
+        signatures: (null? \draft)? -> #[] -> \draft\signatures
+        if key? signatures name [
+            known: signatures\[name]
             if type? known\0 -> returns: known\0
             types: map.with:'i known\1 'one -> (type? one)? -> one -> types\[i]
         ]
