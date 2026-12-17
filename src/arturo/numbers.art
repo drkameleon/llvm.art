@@ -58,6 +58,7 @@ arStopIf: function [wrong problem][
 ; (a number for each problem: that's what the running code gives us)
 arStop: function [problem][
     full: arState\name ++ ": " ++ problem
+    unless zero? arState\f\now -> full: full ++ " (line " ++ (to :string arState\f\now) ++ ")"
     unless in? full arState\problems -> 'arState\problems ++ full
     ignored: irCall arState\f "ar.stop" @[irConst index arState\problems full]
     irUnreachable arState\f

@@ -49,7 +49,7 @@ arDefinitions: function [code][
             isFunction: (to :string get code at_ + 1) = "function"
         ]
         many: 4
-        switch isFunction -> 'found ++ @[@[to :string label get code at_ + 2 get code at_ + 3]]
+        switch isFunction -> 'found ++ @[@[to :string label get code at_ + 2 get code at_ + 3 label]]
                           -> many: arOtherDefinition code at_
         if zero? many -> arFail "only functions, in there: `name: function [x :integer][ ... ]`"
         at_: at_ + many
@@ -73,6 +73,7 @@ arFunction: function [name_ body f][
         p: arVariable v\1
         irStore f v p
         set arState\variables one p
+        irWatch f one p
     ]
     ignored: arStart name_
     last_: arBlock body
@@ -122,6 +123,7 @@ arRecursive?: function [name_][
 arInfer: function [definitions][
     loop definitions 'one [
         arState\name: one\0
+        ignored: arWhere one\3
         if key? arState\functions one\0 -> arFail "there are two of them"
         found: arParameters one\1
         set arState\functions one\0 #[names: found\0 types: found\1 result: null]
@@ -139,7 +141,9 @@ arInfer: function [definitions][
         arOutside
         loop definitions 'one [
             found: get arState\functions one\0
-            ignored: arFunction one\0 one\2 get arState\program\functions arInner one\0
+            arState\f: get arState\program\functions arInner one\0
+            ignored: arWhere one\3
+            ignored: arFunction one\0 one\2 arState\f
             unless empty? arState\returned [
                 result: arResult arState\returned
                 unless result = found\result [
@@ -163,6 +167,7 @@ arInfer: function [definitions][
 arProgram: function [definitions][
     p: irProgram "compiled"
     arState\program: p
+    arState\f: null
     loop ["sqrt" "sin" "cos" "exp" "log" "fabs" "floor" "ceil" "round"] 'one ->
         irDeclare p ("llvm." ++ one ++ ".f64") :f64 [:f64]
     irDeclare p "llvm.pow.f64" :f64 [:f64 :f64]
@@ -179,6 +184,7 @@ arProgram: function [definitions][
         loop.with:'i found\names 'each -> params: params ++ @[to :word each get found\types i]
         result: found\result
         if null? result -> result: :i64
+        ignored: arWhere one\3
         ignored: irFunction p (arInner one\0) result params
     ]
 ]
@@ -189,7 +195,10 @@ arCompile: function [code][
     arInfer definitions
     arProgram definitions
     arOutside
-    loop definitions 'one ->
-        ignored: arFunction one\0 one\2 get arState\program\functions arInner one\0
+    loop definitions 'one [
+        arState\f: get arState\program\functions arInner one\0
+        ignored: arWhere one\3
+        ignored: arFunction one\0 one\2 arState\f
+    ]
     arState\program
 ]
