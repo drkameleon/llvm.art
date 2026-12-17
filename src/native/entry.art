@@ -1,0 +1,29 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/native/entry.art
+;===============================================
+
+; LLVM's C API, as it is - all of it, for any version from 18 on:
+; only for those who ask for it, with `import "llvm/native"!`
+; (e.g. `llvm\moduleCreateWithName "demo"`, `llvm\linkage\private`)
+
+llvmMissing: to :errorKind "LLVM Missing"
+
+; (is it there at all? Better find out right away)
+if throws? [import.lean ./"library.art"] ->
+    throw.as: llvmMissing {
+        LLVM isn't installed - or it's older than version 18:
+            macOS:              brew install llvm
+            Debian, Ubuntu:     sudo apt install llvm
+            Fedora:             sudo dnf install llvm-libs
+            Arch:               sudo pacman -S llvm-libs
+            Windows:            https://github.com/llvm/llvm-project/releases
+    }
+
+llvm: import.lean ./"bindings.art"

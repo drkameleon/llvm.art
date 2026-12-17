@@ -1,0 +1,1442 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/native/bindings.art
+;===============================================
+
+; LLVM, as it is: every function in its C headers (18 to 23), with the same
+; name - without `LLVM` & in camelCase - & the same arguments, in the same order:
+; written by tools/bindings.art (so, don't edit it - run that again)
+;
+; - not in the version that's installed? An error, once it's called
+; - an argument LLVM writes to is a quoted one: 'outMessage
+; - a text that's ours to throw away is a :pointer: `to :string` & `disposeMessage`
+; - a function of ours, for LLVM to call: a `callback`
+
+import ./"library.art"!
+import ./"constants.art"
+
+;---------------------------
+; Analysis.h
+;---------------------------
+
+verifyModule:               native 'LLVMVerifyModule [m :pointer action :cint 'outMessage :pointer] :cint
+verifyFunction:             native 'LLVMVerifyFunction [fn :pointer action :cint] :cint
+viewFunctionCFG:            native 'LLVMViewFunctionCFG [fn :pointer] :nothing
+viewFunctionCFGOnly:        native 'LLVMViewFunctionCFGOnly [fn :pointer] :nothing
+parseBitcode:               native 'LLVMParseBitcode [memBuf :pointer 'outModule :pointer 'outMessage :pointer] :cint
+parseBitcode2:              native 'LLVMParseBitcode2 [memBuf :pointer 'outModule :pointer] :cint
+parseBitcodeInContext:      native 'LLVMParseBitcodeInContext [contextRef :pointer memBuf :pointer 'outModule :pointer 'outMessage :pointer] :cint
+parseBitcodeInContext2:     native 'LLVMParseBitcodeInContext2 [contextRef :pointer memBuf :pointer 'outModule :pointer] :cint
+getBitcodeModuleInContext:  native 'LLVMGetBitcodeModuleInContext [contextRef :pointer memBuf :pointer 'outM :pointer 'outMessage :pointer] :cint
+getBitcodeModuleInContext2: native 'LLVMGetBitcodeModuleInContext2 [contextRef :pointer memBuf :pointer 'outM :pointer] :cint
+getBitcodeModule:           native 'LLVMGetBitcodeModule [memBuf :pointer 'outM :pointer 'outMessage :pointer] :cint
+getBitcodeModule2:          native 'LLVMGetBitcodeModule2 [memBuf :pointer 'outM :pointer] :cint
+
+;---------------------------
+; BitWriter.h
+;---------------------------
+
+writeBitcodeToFile:         native 'LLVMWriteBitcodeToFile [m :pointer path :string] :cint
+writeBitcodeToFD:           native 'LLVMWriteBitcodeToFD [m :pointer fd :cint shouldClose :cint unbuffered :cint] :cint
+writeBitcodeToFileHandle:   native 'LLVMWriteBitcodeToFileHandle [m :pointer handle :cint] :cint
+writeBitcodeToMemoryBuffer: native 'LLVMWriteBitcodeToMemoryBuffer [m :pointer] :pointer
+
+;---------------------------
+; Comdat.h
+;---------------------------
+
+getOrInsertComdat:      native 'LLVMGetOrInsertComdat [m :pointer name :string] :pointer
+getComdat:              native 'LLVMGetComdat [v :pointer] :pointer
+setComdat:              native 'LLVMSetComdat [v :pointer c :pointer] :nothing
+getComdatSelectionKind: native 'LLVMGetComdatSelectionKind [c :pointer] :cint
+setComdatSelectionKind: native 'LLVMSetComdatSelectionKind [c :pointer kind :cint] :nothing
+
+;---------------------------
+; ErrorHandling.h
+;---------------------------
+
+installFatalErrorHandler: native 'LLVMInstallFatalErrorHandler [handler :pointer] :nothing
+resetFatalErrorHandler:   native 'LLVMResetFatalErrorHandler [] :nothing
+enablePrettyStackTrace:   native 'LLVMEnablePrettyStackTrace [] :nothing
+
+;---------------------------
+; Core.h
+;---------------------------
+
+shutdown:                                   native 'LLVMShutdown [] :nothing
+getVersion:                                 native 'LLVMGetVersion ['major :cuint 'minor :cuint 'patch :cuint] :nothing
+createMessage:                              native 'LLVMCreateMessage [message :string] :pointer
+disposeMessage:                             native 'LLVMDisposeMessage [message :pointer] :nothing
+contextCreate:                              native 'LLVMContextCreate [] :pointer
+getGlobalContext:                           native 'LLVMGetGlobalContext [] :pointer
+contextSetDiagnosticHandler:                native 'LLVMContextSetDiagnosticHandler [c :pointer handler :pointer diagnosticContext :pointer] :nothing
+contextGetDiagnosticHandler:                native 'LLVMContextGetDiagnosticHandler [c :pointer] :pointer
+contextGetDiagnosticContext:                native 'LLVMContextGetDiagnosticContext [c :pointer] :pointer
+contextSetYieldCallback:                    native 'LLVMContextSetYieldCallback [c :pointer callback :pointer opaqueHandle :pointer] :nothing
+contextShouldDiscardValueNames:             native 'LLVMContextShouldDiscardValueNames [c :pointer] :cint
+contextSetDiscardValueNames:                native 'LLVMContextSetDiscardValueNames [c :pointer discard :cint] :nothing
+contextDispose:                             native 'LLVMContextDispose [c :pointer] :nothing
+getDiagInfoDescription:                     native 'LLVMGetDiagInfoDescription [di :pointer] :pointer
+getDiagInfoSeverity:                        native 'LLVMGetDiagInfoSeverity [di :pointer] :cint
+getMDKindIDInContext:                       native 'LLVMGetMDKindIDInContext [c :pointer name :string sLen :cuint] :cuint
+getMDKindID:                                native 'LLVMGetMDKindID [name :string sLen :cuint] :cuint
+getEnumAttributeKindForName:                native 'LLVMGetEnumAttributeKindForName [name :string sLen :csize] :cuint
+getLastEnumAttributeKind:                   native 'LLVMGetLastEnumAttributeKind [] :cuint
+createEnumAttribute:                        native 'LLVMCreateEnumAttribute [c :pointer kindID :cuint val :u64] :pointer
+getEnumAttributeKind:                       native 'LLVMGetEnumAttributeKind [a :pointer] :cuint
+getEnumAttributeValue:                      native 'LLVMGetEnumAttributeValue [a :pointer] :u64
+createTypeAttribute:                        native 'LLVMCreateTypeAttribute [c :pointer kindID :cuint type_ref :pointer] :pointer
+getTypeAttributeValue:                      native 'LLVMGetTypeAttributeValue [a :pointer] :pointer
+createStringAttribute:                      native 'LLVMCreateStringAttribute [c :pointer k :string kLength :cuint v :string vLength :cuint] :pointer
+getStringAttributeKind:                     native 'LLVMGetStringAttributeKind [a :pointer 'length :cuint] :string
+getStringAttributeValue:                    native 'LLVMGetStringAttributeValue [a :pointer 'length :cuint] :string
+isEnumAttribute:                            native 'LLVMIsEnumAttribute [a :pointer] :cint
+isStringAttribute:                          native 'LLVMIsStringAttribute [a :pointer] :cint
+isTypeAttribute:                            native 'LLVMIsTypeAttribute [a :pointer] :cint
+getTypeByName2:                             native 'LLVMGetTypeByName2 [c :pointer name :string] :pointer
+moduleCreateWithName:                       native 'LLVMModuleCreateWithName [moduleID :string] :pointer
+moduleCreateWithNameInContext:              native 'LLVMModuleCreateWithNameInContext [moduleID :string c :pointer] :pointer
+cloneModule:                                native 'LLVMCloneModule [m :pointer] :pointer
+disposeModule:                              native 'LLVMDisposeModule [m :pointer] :nothing
+getModuleIdentifier:                        native 'LLVMGetModuleIdentifier [m :pointer 'len :csize] :string
+setModuleIdentifier:                        native 'LLVMSetModuleIdentifier [m :pointer ident :string len :csize] :nothing
+getSourceFileName:                          native 'LLVMGetSourceFileName [m :pointer 'len :csize] :string
+setSourceFileName:                          native 'LLVMSetSourceFileName [m :pointer name :string len :csize] :nothing
+getDataLayoutStr:                           native 'LLVMGetDataLayoutStr [m :pointer] :string
+getDataLayout:                              native 'LLVMGetDataLayout [m :pointer] :string
+setDataLayout:                              native 'LLVMSetDataLayout [m :pointer dataLayoutStr :string] :nothing
+getTarget:                                  native 'LLVMGetTarget [m :pointer] :string
+setTarget:                                  native 'LLVMSetTarget [m :pointer triple :string] :nothing
+copyModuleFlagsMetadata:                    native 'LLVMCopyModuleFlagsMetadata [m :pointer 'len :csize] :pointer
+disposeModuleFlagsMetadata:                 native 'LLVMDisposeModuleFlagsMetadata [entries :pointer] :nothing
+moduleFlagEntriesGetFlagBehavior:           native 'LLVMModuleFlagEntriesGetFlagBehavior [entries :pointer index :cuint] :cint
+moduleFlagEntriesGetKey:                    native 'LLVMModuleFlagEntriesGetKey [entries :pointer index :cuint 'len :csize] :string
+moduleFlagEntriesGetMetadata:               native 'LLVMModuleFlagEntriesGetMetadata [entries :pointer index :cuint] :pointer
+getModuleFlag:                              native 'LLVMGetModuleFlag [m :pointer key :string keyLen :csize] :pointer
+addModuleFlag:                              native 'LLVMAddModuleFlag [m :pointer behavior :cint key :string keyLen :csize val :pointer] :nothing
+dumpModule:                                 native 'LLVMDumpModule [m :pointer] :nothing
+printModuleToFile:                          native 'LLVMPrintModuleToFile [m :pointer filename :string 'errorMessage :pointer] :cint
+printModuleToString:                        native 'LLVMPrintModuleToString [m :pointer] :pointer
+getModuleInlineAsm:                         native 'LLVMGetModuleInlineAsm [m :pointer 'len :csize] :string
+setModuleInlineAsm2:                        native 'LLVMSetModuleInlineAsm2 [m :pointer asm :string len :csize] :nothing
+appendModuleInlineAsm:                      native 'LLVMAppendModuleInlineAsm [m :pointer asm :string len :csize] :nothing
+getInlineAsm:                               native 'LLVMGetInlineAsm [ty :pointer asmString :string asmStringSize :csize constraints :string constraintsSize :csize hasSideEffects :cint isAlignStack :cint dialect :cint canThrow :cint] :pointer
+getInlineAsmAsmString:                      native 'LLVMGetInlineAsmAsmString [inlineAsmVal :pointer 'len :csize] :string
+getInlineAsmConstraintString:               native 'LLVMGetInlineAsmConstraintString [inlineAsmVal :pointer 'len :csize] :string
+getInlineAsmDialect:                        native 'LLVMGetInlineAsmDialect [inlineAsmVal :pointer] :cint
+getInlineAsmFunctionType:                   native 'LLVMGetInlineAsmFunctionType [inlineAsmVal :pointer] :pointer
+getInlineAsmHasSideEffects:                 native 'LLVMGetInlineAsmHasSideEffects [inlineAsmVal :pointer] :cint
+getInlineAsmNeedsAlignedStack:              native 'LLVMGetInlineAsmNeedsAlignedStack [inlineAsmVal :pointer] :cint
+getInlineAsmCanUnwind:                      native 'LLVMGetInlineAsmCanUnwind [inlineAsmVal :pointer] :cint
+getModuleContext:                           native 'LLVMGetModuleContext [m :pointer] :pointer
+getTypeByName:                              native 'LLVMGetTypeByName [m :pointer name :string] :pointer
+getFirstNamedMetadata:                      native 'LLVMGetFirstNamedMetadata [m :pointer] :pointer
+getLastNamedMetadata:                       native 'LLVMGetLastNamedMetadata [m :pointer] :pointer
+getNextNamedMetadata:                       native 'LLVMGetNextNamedMetadata [namedMDNode :pointer] :pointer
+getPreviousNamedMetadata:                   native 'LLVMGetPreviousNamedMetadata [namedMDNode :pointer] :pointer
+getNamedMetadata:                           native 'LLVMGetNamedMetadata [m :pointer name :string nameLen :csize] :pointer
+getOrInsertNamedMetadata:                   native 'LLVMGetOrInsertNamedMetadata [m :pointer name :string nameLen :csize] :pointer
+getNamedMetadataName:                       native 'LLVMGetNamedMetadataName [namedMD :pointer 'nameLen :csize] :string
+getNamedMetadataNumOperands:                native 'LLVMGetNamedMetadataNumOperands [m :pointer name :string] :cuint
+getNamedMetadataOperands:                   native 'LLVMGetNamedMetadataOperands [m :pointer name :string dest :pointer] :nothing
+addNamedMetadataOperand:                    native 'LLVMAddNamedMetadataOperand [m :pointer name :string val :pointer] :nothing
+getDebugLocDirectory:                       native 'LLVMGetDebugLocDirectory [val :pointer 'length :cuint] :string
+getDebugLocFilename:                        native 'LLVMGetDebugLocFilename [val :pointer 'length :cuint] :string
+getDebugLocLine:                            native 'LLVMGetDebugLocLine [val :pointer] :cuint
+getDebugLocColumn:                          native 'LLVMGetDebugLocColumn [val :pointer] :cuint
+addFunction:                                native 'LLVMAddFunction [m :pointer name :string functionTy :pointer] :pointer
+getNamedFunction:                           native 'LLVMGetNamedFunction [m :pointer name :string] :pointer
+getFirstFunction:                           native 'LLVMGetFirstFunction [m :pointer] :pointer
+getLastFunction:                            native 'LLVMGetLastFunction [m :pointer] :pointer
+getNextFunction:                            native 'LLVMGetNextFunction [fn :pointer] :pointer
+getPreviousFunction:                        native 'LLVMGetPreviousFunction [fn :pointer] :pointer
+setModuleInlineAsm:                         native 'LLVMSetModuleInlineAsm [m :pointer asm :string] :nothing
+getTypeKind:                                native 'LLVMGetTypeKind [ty :pointer] :cint
+typeIsSized:                                native 'LLVMTypeIsSized [ty :pointer] :cint
+getTypeContext:                             native 'LLVMGetTypeContext [ty :pointer] :pointer
+dumpType:                                   native 'LLVMDumpType [val :pointer] :nothing
+printTypeToString:                          native 'LLVMPrintTypeToString [val :pointer] :pointer
+int1TypeInContext:                          native 'LLVMInt1TypeInContext [c :pointer] :pointer
+int8TypeInContext:                          native 'LLVMInt8TypeInContext [c :pointer] :pointer
+int16TypeInContext:                         native 'LLVMInt16TypeInContext [c :pointer] :pointer
+int32TypeInContext:                         native 'LLVMInt32TypeInContext [c :pointer] :pointer
+int64TypeInContext:                         native 'LLVMInt64TypeInContext [c :pointer] :pointer
+int128TypeInContext:                        native 'LLVMInt128TypeInContext [c :pointer] :pointer
+intTypeInContext:                           native 'LLVMIntTypeInContext [c :pointer numBits :cuint] :pointer
+int1Type:                                   native 'LLVMInt1Type [] :pointer
+int8Type:                                   native 'LLVMInt8Type [] :pointer
+int16Type:                                  native 'LLVMInt16Type [] :pointer
+int32Type:                                  native 'LLVMInt32Type [] :pointer
+int64Type:                                  native 'LLVMInt64Type [] :pointer
+int128Type:                                 native 'LLVMInt128Type [] :pointer
+intType:                                    native 'LLVMIntType [numBits :cuint] :pointer
+getIntTypeWidth:                            native 'LLVMGetIntTypeWidth [integerTy :pointer] :cuint
+halfTypeInContext:                          native 'LLVMHalfTypeInContext [c :pointer] :pointer
+bFloatTypeInContext:                        native 'LLVMBFloatTypeInContext [c :pointer] :pointer
+floatTypeInContext:                         native 'LLVMFloatTypeInContext [c :pointer] :pointer
+doubleTypeInContext:                        native 'LLVMDoubleTypeInContext [c :pointer] :pointer
+x86FP80TypeInContext:                       native 'LLVMX86FP80TypeInContext [c :pointer] :pointer
+fp128TypeInContext:                         native 'LLVMFP128TypeInContext [c :pointer] :pointer
+ppcfp128TypeInContext:                      native 'LLVMPPCFP128TypeInContext [c :pointer] :pointer
+halfType:                                   native 'LLVMHalfType [] :pointer
+bFloatType:                                 native 'LLVMBFloatType [] :pointer
+floatType:                                  native 'LLVMFloatType [] :pointer
+doubleType:                                 native 'LLVMDoubleType [] :pointer
+x86FP80Type:                                native 'LLVMX86FP80Type [] :pointer
+fp128Type:                                  native 'LLVMFP128Type [] :pointer
+ppcfp128Type:                               native 'LLVMPPCFP128Type [] :pointer
+functionType:                               native 'LLVMFunctionType [returnType :pointer paramTypes [:pointer] paramCount :cuint isVarArg :cint] :pointer
+isFunctionVarArg:                           native 'LLVMIsFunctionVarArg [functionTy :pointer] :cint
+getReturnType:                              native 'LLVMGetReturnType [functionTy :pointer] :pointer
+countParamTypes:                            native 'LLVMCountParamTypes [functionTy :pointer] :cuint
+getParamTypes:                              native 'LLVMGetParamTypes [functionTy :pointer dest :pointer] :nothing
+structTypeInContext:                        native 'LLVMStructTypeInContext [c :pointer elementTypes [:pointer] elementCount :cuint packed :cint] :pointer
+structType:                                 native 'LLVMStructType [elementTypes [:pointer] elementCount :cuint packed :cint] :pointer
+structCreateNamed:                          native 'LLVMStructCreateNamed [c :pointer name :string] :pointer
+getStructName:                              native 'LLVMGetStructName [ty :pointer] :string
+structSetBody:                              native 'LLVMStructSetBody [structTy :pointer elementTypes [:pointer] elementCount :cuint packed :cint] :nothing
+countStructElementTypes:                    native 'LLVMCountStructElementTypes [structTy :pointer] :cuint
+getStructElementTypes:                      native 'LLVMGetStructElementTypes [structTy :pointer dest :pointer] :nothing
+structGetTypeAtIndex:                       native 'LLVMStructGetTypeAtIndex [structTy :pointer i :cuint] :pointer
+isPackedStruct:                             native 'LLVMIsPackedStruct [structTy :pointer] :cint
+isOpaqueStruct:                             native 'LLVMIsOpaqueStruct [structTy :pointer] :cint
+isLiteralStruct:                            native 'LLVMIsLiteralStruct [structTy :pointer] :cint
+getElementType:                             native 'LLVMGetElementType [ty :pointer] :pointer
+getSubtypes:                                native 'LLVMGetSubtypes [tp :pointer arr :pointer] :nothing
+getNumContainedTypes:                       native 'LLVMGetNumContainedTypes [tp :pointer] :cuint
+arrayType:                                  native 'LLVMArrayType [elementType :pointer elementCount :cuint] :pointer
+arrayType2:                                 native 'LLVMArrayType2 [elementType :pointer elementCount :u64] :pointer
+getArrayLength:                             native 'LLVMGetArrayLength [arrayTy :pointer] :cuint
+getArrayLength2:                            native 'LLVMGetArrayLength2 [arrayTy :pointer] :u64
+pointerType:                                native 'LLVMPointerType [elementType :pointer addressSpace :cuint] :pointer
+pointerTypeIsOpaque:                        native 'LLVMPointerTypeIsOpaque [ty :pointer] :cint
+pointerTypeInContext:                       native 'LLVMPointerTypeInContext [c :pointer addressSpace :cuint] :pointer
+getPointerAddressSpace:                     native 'LLVMGetPointerAddressSpace [pointerTy :pointer] :cuint
+vectorType:                                 native 'LLVMVectorType [elementType :pointer elementCount :cuint] :pointer
+scalableVectorType:                         native 'LLVMScalableVectorType [elementType :pointer elementCount :cuint] :pointer
+getVectorSize:                              native 'LLVMGetVectorSize [vectorTy :pointer] :cuint
+voidTypeInContext:                          native 'LLVMVoidTypeInContext [c :pointer] :pointer
+labelTypeInContext:                         native 'LLVMLabelTypeInContext [c :pointer] :pointer
+x86MMXTypeInContext:                        native 'LLVMX86MMXTypeInContext [c :pointer] :pointer
+x86AMXTypeInContext:                        native 'LLVMX86AMXTypeInContext [c :pointer] :pointer
+tokenTypeInContext:                         native 'LLVMTokenTypeInContext [c :pointer] :pointer
+metadataTypeInContext:                      native 'LLVMMetadataTypeInContext [c :pointer] :pointer
+voidType:                                   native 'LLVMVoidType [] :pointer
+labelType:                                  native 'LLVMLabelType [] :pointer
+x86MMXType:                                 native 'LLVMX86MMXType [] :pointer
+x86AMXType:                                 native 'LLVMX86AMXType [] :pointer
+targetExtTypeInContext:                     native 'LLVMTargetExtTypeInContext [c :pointer name :string typeParams [:pointer] typeParamCount :cuint intParams [:cuint] intParamCount :cuint] :pointer
+typeOf:                                     native 'LLVMTypeOf [val :pointer] :pointer
+getValueKind:                               native 'LLVMGetValueKind [val :pointer] :cint
+getValueName2:                              native 'LLVMGetValueName2 [val :pointer 'length :csize] :string
+setValueName2:                              native 'LLVMSetValueName2 [val :pointer name :string nameLen :csize] :nothing
+dumpValue:                                  native 'LLVMDumpValue [val :pointer] :nothing
+printValueToString:                         native 'LLVMPrintValueToString [val :pointer] :pointer
+replaceAllUsesWith:                         native 'LLVMReplaceAllUsesWith [oldVal :pointer newVal :pointer] :nothing
+isConstant:                                 native 'LLVMIsConstant [val :pointer] :cint
+isUndef:                                    native 'LLVMIsUndef [val :pointer] :cint
+isPoison:                                   native 'LLVMIsPoison [val :pointer] :cint
+isAArgument:                                native 'LLVMIsAArgument [val :pointer] :pointer
+isABasicBlock:                              native 'LLVMIsABasicBlock [val :pointer] :pointer
+isAInlineAsm:                               native 'LLVMIsAInlineAsm [val :pointer] :pointer
+isAUser:                                    native 'LLVMIsAUser [val :pointer] :pointer
+isAConstant:                                native 'LLVMIsAConstant [val :pointer] :pointer
+isABlockAddress:                            native 'LLVMIsABlockAddress [val :pointer] :pointer
+isAConstantAggregateZero:                   native 'LLVMIsAConstantAggregateZero [val :pointer] :pointer
+isAConstantArray:                           native 'LLVMIsAConstantArray [val :pointer] :pointer
+isAConstantDataSequential:                  native 'LLVMIsAConstantDataSequential [val :pointer] :pointer
+isAConstantDataArray:                       native 'LLVMIsAConstantDataArray [val :pointer] :pointer
+isAConstantDataVector:                      native 'LLVMIsAConstantDataVector [val :pointer] :pointer
+isAConstantExpr:                            native 'LLVMIsAConstantExpr [val :pointer] :pointer
+isAConstantFP:                              native 'LLVMIsAConstantFP [val :pointer] :pointer
+isAConstantInt:                             native 'LLVMIsAConstantInt [val :pointer] :pointer
+isAConstantPointerNull:                     native 'LLVMIsAConstantPointerNull [val :pointer] :pointer
+isAConstantStruct:                          native 'LLVMIsAConstantStruct [val :pointer] :pointer
+isAConstantTokenNone:                       native 'LLVMIsAConstantTokenNone [val :pointer] :pointer
+isAConstantVector:                          native 'LLVMIsAConstantVector [val :pointer] :pointer
+isAGlobalValue:                             native 'LLVMIsAGlobalValue [val :pointer] :pointer
+isAGlobalAlias:                             native 'LLVMIsAGlobalAlias [val :pointer] :pointer
+isAGlobalObject:                            native 'LLVMIsAGlobalObject [val :pointer] :pointer
+isAFunction:                                native 'LLVMIsAFunction [val :pointer] :pointer
+isAGlobalVariable:                          native 'LLVMIsAGlobalVariable [val :pointer] :pointer
+isAGlobalIFunc:                             native 'LLVMIsAGlobalIFunc [val :pointer] :pointer
+isAUndefValue:                              native 'LLVMIsAUndefValue [val :pointer] :pointer
+isAPoisonValue:                             native 'LLVMIsAPoisonValue [val :pointer] :pointer
+isAInstruction:                             native 'LLVMIsAInstruction [val :pointer] :pointer
+isAUnaryOperator:                           native 'LLVMIsAUnaryOperator [val :pointer] :pointer
+isABinaryOperator:                          native 'LLVMIsABinaryOperator [val :pointer] :pointer
+isACallInst:                                native 'LLVMIsACallInst [val :pointer] :pointer
+isAIntrinsicInst:                           native 'LLVMIsAIntrinsicInst [val :pointer] :pointer
+isADbgInfoIntrinsic:                        native 'LLVMIsADbgInfoIntrinsic [val :pointer] :pointer
+isADbgVariableIntrinsic:                    native 'LLVMIsADbgVariableIntrinsic [val :pointer] :pointer
+isADbgDeclareInst:                          native 'LLVMIsADbgDeclareInst [val :pointer] :pointer
+isADbgLabelInst:                            native 'LLVMIsADbgLabelInst [val :pointer] :pointer
+isAMemIntrinsic:                            native 'LLVMIsAMemIntrinsic [val :pointer] :pointer
+isAMemCpyInst:                              native 'LLVMIsAMemCpyInst [val :pointer] :pointer
+isAMemMoveInst:                             native 'LLVMIsAMemMoveInst [val :pointer] :pointer
+isAMemSetInst:                              native 'LLVMIsAMemSetInst [val :pointer] :pointer
+isACmpInst:                                 native 'LLVMIsACmpInst [val :pointer] :pointer
+isAFCmpInst:                                native 'LLVMIsAFCmpInst [val :pointer] :pointer
+isAICmpInst:                                native 'LLVMIsAICmpInst [val :pointer] :pointer
+isAExtractElementInst:                      native 'LLVMIsAExtractElementInst [val :pointer] :pointer
+isAGetElementPtrInst:                       native 'LLVMIsAGetElementPtrInst [val :pointer] :pointer
+isAInsertElementInst:                       native 'LLVMIsAInsertElementInst [val :pointer] :pointer
+isAInsertValueInst:                         native 'LLVMIsAInsertValueInst [val :pointer] :pointer
+isALandingPadInst:                          native 'LLVMIsALandingPadInst [val :pointer] :pointer
+isAPHINode:                                 native 'LLVMIsAPHINode [val :pointer] :pointer
+isASelectInst:                              native 'LLVMIsASelectInst [val :pointer] :pointer
+isAShuffleVectorInst:                       native 'LLVMIsAShuffleVectorInst [val :pointer] :pointer
+isAStoreInst:                               native 'LLVMIsAStoreInst [val :pointer] :pointer
+isABranchInst:                              native 'LLVMIsABranchInst [val :pointer] :pointer
+isAIndirectBrInst:                          native 'LLVMIsAIndirectBrInst [val :pointer] :pointer
+isAInvokeInst:                              native 'LLVMIsAInvokeInst [val :pointer] :pointer
+isAReturnInst:                              native 'LLVMIsAReturnInst [val :pointer] :pointer
+isASwitchInst:                              native 'LLVMIsASwitchInst [val :pointer] :pointer
+isAUnreachableInst:                         native 'LLVMIsAUnreachableInst [val :pointer] :pointer
+isAResumeInst:                              native 'LLVMIsAResumeInst [val :pointer] :pointer
+isACleanupReturnInst:                       native 'LLVMIsACleanupReturnInst [val :pointer] :pointer
+isACatchReturnInst:                         native 'LLVMIsACatchReturnInst [val :pointer] :pointer
+isACatchSwitchInst:                         native 'LLVMIsACatchSwitchInst [val :pointer] :pointer
+isACallBrInst:                              native 'LLVMIsACallBrInst [val :pointer] :pointer
+isAFuncletPadInst:                          native 'LLVMIsAFuncletPadInst [val :pointer] :pointer
+isACatchPadInst:                            native 'LLVMIsACatchPadInst [val :pointer] :pointer
+isACleanupPadInst:                          native 'LLVMIsACleanupPadInst [val :pointer] :pointer
+isAUnaryInstruction:                        native 'LLVMIsAUnaryInstruction [val :pointer] :pointer
+isAAllocaInst:                              native 'LLVMIsAAllocaInst [val :pointer] :pointer
+isACastInst:                                native 'LLVMIsACastInst [val :pointer] :pointer
+isAAddrSpaceCastInst:                       native 'LLVMIsAAddrSpaceCastInst [val :pointer] :pointer
+isABitCastInst:                             native 'LLVMIsABitCastInst [val :pointer] :pointer
+isAFPExtInst:                               native 'LLVMIsAFPExtInst [val :pointer] :pointer
+isAFPToSIInst:                              native 'LLVMIsAFPToSIInst [val :pointer] :pointer
+isAFPToUIInst:                              native 'LLVMIsAFPToUIInst [val :pointer] :pointer
+isAFPTruncInst:                             native 'LLVMIsAFPTruncInst [val :pointer] :pointer
+isAIntToPtrInst:                            native 'LLVMIsAIntToPtrInst [val :pointer] :pointer
+isAPtrToIntInst:                            native 'LLVMIsAPtrToIntInst [val :pointer] :pointer
+isASExtInst:                                native 'LLVMIsASExtInst [val :pointer] :pointer
+isASIToFPInst:                              native 'LLVMIsASIToFPInst [val :pointer] :pointer
+isATruncInst:                               native 'LLVMIsATruncInst [val :pointer] :pointer
+isAUIToFPInst:                              native 'LLVMIsAUIToFPInst [val :pointer] :pointer
+isAZExtInst:                                native 'LLVMIsAZExtInst [val :pointer] :pointer
+isAExtractValueInst:                        native 'LLVMIsAExtractValueInst [val :pointer] :pointer
+isALoadInst:                                native 'LLVMIsALoadInst [val :pointer] :pointer
+isAVAArgInst:                               native 'LLVMIsAVAArgInst [val :pointer] :pointer
+isAFreezeInst:                              native 'LLVMIsAFreezeInst [val :pointer] :pointer
+isAAtomicCmpXchgInst:                       native 'LLVMIsAAtomicCmpXchgInst [val :pointer] :pointer
+isAAtomicRMWInst:                           native 'LLVMIsAAtomicRMWInst [val :pointer] :pointer
+isAFenceInst:                               native 'LLVMIsAFenceInst [val :pointer] :pointer
+isAMDNode:                                  native 'LLVMIsAMDNode [val :pointer] :pointer
+isAValueAsMetadata:                         native 'LLVMIsAValueAsMetadata [val :pointer] :pointer
+isAMDString:                                native 'LLVMIsAMDString [val :pointer] :pointer
+getValueName:                               native 'LLVMGetValueName [val :pointer] :string
+setValueName:                               native 'LLVMSetValueName [val :pointer name :string] :nothing
+getFirstUse:                                native 'LLVMGetFirstUse [val :pointer] :pointer
+getNextUse:                                 native 'LLVMGetNextUse [u :pointer] :pointer
+getUser:                                    native 'LLVMGetUser [u :pointer] :pointer
+getUsedValue:                               native 'LLVMGetUsedValue [u :pointer] :pointer
+getOperand:                                 native 'LLVMGetOperand [val :pointer index :cuint] :pointer
+getOperandUse:                              native 'LLVMGetOperandUse [val :pointer index :cuint] :pointer
+setOperand:                                 native 'LLVMSetOperand [user :pointer index :cuint val :pointer] :nothing
+getNumOperands:                             native 'LLVMGetNumOperands [val :pointer] :cint
+constNull:                                  native 'LLVMConstNull [ty :pointer] :pointer
+constAllOnes:                               native 'LLVMConstAllOnes [ty :pointer] :pointer
+getUndef:                                   native 'LLVMGetUndef [ty :pointer] :pointer
+getPoison:                                  native 'LLVMGetPoison [ty :pointer] :pointer
+isNull:                                     native 'LLVMIsNull [val :pointer] :cint
+constPointerNull:                           native 'LLVMConstPointerNull [ty :pointer] :pointer
+constInt:                                   native 'LLVMConstInt [intTy :pointer n :u64 signExtend :cint] :pointer
+constIntOfArbitraryPrecision:               native 'LLVMConstIntOfArbitraryPrecision [intTy :pointer numWords :cuint words [:u64]] :pointer
+constIntOfString:                           native 'LLVMConstIntOfString [intTy :pointer text :string radix :u8] :pointer
+constIntOfStringAndSize:                    native 'LLVMConstIntOfStringAndSize [intTy :pointer text :string sLen :cuint radix :u8] :pointer
+constReal:                                  native 'LLVMConstReal [realTy :pointer n :f64] :pointer
+constRealOfString:                          native 'LLVMConstRealOfString [realTy :pointer text :string] :pointer
+constRealOfStringAndSize:                   native 'LLVMConstRealOfStringAndSize [realTy :pointer text :string sLen :cuint] :pointer
+constIntGetZExtValue:                       native 'LLVMConstIntGetZExtValue [constantVal :pointer] :u64
+constIntGetSExtValue:                       native 'LLVMConstIntGetSExtValue [constantVal :pointer] :i64
+constRealGetDouble:                         native 'LLVMConstRealGetDouble [constantVal :pointer 'losesInfo :cint] :f64
+constStringInContext:                       native 'LLVMConstStringInContext [c :pointer str :string length :cuint dontNullTerminate :cint] :pointer
+constString:                                native 'LLVMConstString [str :string length :cuint dontNullTerminate :cint] :pointer
+isConstantString:                           native 'LLVMIsConstantString [c :pointer] :cint
+getAsString:                                native 'LLVMGetAsString [c :pointer 'length :csize] :string
+constStructInContext:                       native 'LLVMConstStructInContext [c :pointer constantVals [:pointer] count :cuint packed :cint] :pointer
+constStruct:                                native 'LLVMConstStruct [constantVals [:pointer] count :cuint packed :cint] :pointer
+constArray:                                 native 'LLVMConstArray [elementTy :pointer constantVals [:pointer] length :cuint] :pointer
+constArray2:                                native 'LLVMConstArray2 [elementTy :pointer constantVals [:pointer] length :u64] :pointer
+constNamedStruct:                           native 'LLVMConstNamedStruct [structTy :pointer constantVals [:pointer] count :cuint] :pointer
+getAggregateElement:                        native 'LLVMGetAggregateElement [c :pointer idx :cuint] :pointer
+getElementAsConstant:                       native 'LLVMGetElementAsConstant [c :pointer idx :cuint] :pointer
+constVector:                                native 'LLVMConstVector [scalarConstantVals [:pointer] size :cuint] :pointer
+getConstOpcode:                             native 'LLVMGetConstOpcode [constantVal :pointer] :cint
+alignOf:                                    native 'LLVMAlignOf [ty :pointer] :pointer
+sizeOf:                                     native 'LLVMSizeOf [ty :pointer] :pointer
+constNeg:                                   native 'LLVMConstNeg [constantVal :pointer] :pointer
+constNSWNeg:                                native 'LLVMConstNSWNeg [constantVal :pointer] :pointer
+constNUWNeg:                                native 'LLVMConstNUWNeg [constantVal :pointer] :pointer
+constNot:                                   native 'LLVMConstNot [constantVal :pointer] :pointer
+constAdd:                                   native 'LLVMConstAdd [lHSConstant :pointer rHSConstant :pointer] :pointer
+constNSWAdd:                                native 'LLVMConstNSWAdd [lHSConstant :pointer rHSConstant :pointer] :pointer
+constNUWAdd:                                native 'LLVMConstNUWAdd [lHSConstant :pointer rHSConstant :pointer] :pointer
+constSub:                                   native 'LLVMConstSub [lHSConstant :pointer rHSConstant :pointer] :pointer
+constNSWSub:                                native 'LLVMConstNSWSub [lHSConstant :pointer rHSConstant :pointer] :pointer
+constNUWSub:                                native 'LLVMConstNUWSub [lHSConstant :pointer rHSConstant :pointer] :pointer
+constMul:                                   native 'LLVMConstMul [lHSConstant :pointer rHSConstant :pointer] :pointer
+constNSWMul:                                native 'LLVMConstNSWMul [lHSConstant :pointer rHSConstant :pointer] :pointer
+constNUWMul:                                native 'LLVMConstNUWMul [lHSConstant :pointer rHSConstant :pointer] :pointer
+constXor:                                   native 'LLVMConstXor [lHSConstant :pointer rHSConstant :pointer] :pointer
+constICmp:                                  native 'LLVMConstICmp [predicate :cint lHSConstant :pointer rHSConstant :pointer] :pointer
+constFCmp:                                  native 'LLVMConstFCmp [predicate :cint lHSConstant :pointer rHSConstant :pointer] :pointer
+constShl:                                   native 'LLVMConstShl [lHSConstant :pointer rHSConstant :pointer] :pointer
+constGEP2:                                  native 'LLVMConstGEP2 [ty :pointer constantVal :pointer constantIndices [:pointer] numIndices :cuint] :pointer
+constInBoundsGEP2:                          native 'LLVMConstInBoundsGEP2 [ty :pointer constantVal :pointer constantIndices [:pointer] numIndices :cuint] :pointer
+constTrunc:                                 native 'LLVMConstTrunc [constantVal :pointer toType :pointer] :pointer
+constPtrToInt:                              native 'LLVMConstPtrToInt [constantVal :pointer toType :pointer] :pointer
+constIntToPtr:                              native 'LLVMConstIntToPtr [constantVal :pointer toType :pointer] :pointer
+constBitCast:                               native 'LLVMConstBitCast [constantVal :pointer toType :pointer] :pointer
+constAddrSpaceCast:                         native 'LLVMConstAddrSpaceCast [constantVal :pointer toType :pointer] :pointer
+constTruncOrBitCast:                        native 'LLVMConstTruncOrBitCast [constantVal :pointer toType :pointer] :pointer
+constPointerCast:                           native 'LLVMConstPointerCast [constantVal :pointer toType :pointer] :pointer
+constExtractElement:                        native 'LLVMConstExtractElement [vectorConstant :pointer indexConstant :pointer] :pointer
+constInsertElement:                         native 'LLVMConstInsertElement [vectorConstant :pointer elementValueConstant :pointer indexConstant :pointer] :pointer
+constShuffleVector:                         native 'LLVMConstShuffleVector [vectorAConstant :pointer vectorBConstant :pointer maskConstant :pointer] :pointer
+blockAddress:                               native 'LLVMBlockAddress [f :pointer bb :pointer] :pointer
+constInlineAsm:                             native 'LLVMConstInlineAsm [ty :pointer asmString :string constraints :string hasSideEffects :cint isAlignStack :cint] :pointer
+getGlobalParent:                            native 'LLVMGetGlobalParent [global :pointer] :pointer
+isDeclaration:                              native 'LLVMIsDeclaration [global :pointer] :cint
+getLinkage:                                 native 'LLVMGetLinkage [global :pointer] :cint
+setLinkage:                                 native 'LLVMSetLinkage [global :pointer linkage :cint] :nothing
+getSection:                                 native 'LLVMGetSection [global :pointer] :string
+setSection:                                 native 'LLVMSetSection [global :pointer section :string] :nothing
+getVisibility:                              native 'LLVMGetVisibility [global :pointer] :cint
+setVisibility:                              native 'LLVMSetVisibility [global :pointer viz :cint] :nothing
+getDLLStorageClass:                         native 'LLVMGetDLLStorageClass [global :pointer] :cint
+setDLLStorageClass:                         native 'LLVMSetDLLStorageClass [global :pointer class :cint] :nothing
+getUnnamedAddress:                          native 'LLVMGetUnnamedAddress [global :pointer] :cint
+setUnnamedAddress:                          native 'LLVMSetUnnamedAddress [global :pointer unnamedAddr :cint] :nothing
+globalGetValueType:                         native 'LLVMGlobalGetValueType [global :pointer] :pointer
+hasUnnamedAddr:                             native 'LLVMHasUnnamedAddr [global :pointer] :cint
+setUnnamedAddr:                             native 'LLVMSetUnnamedAddr [global :pointer hasUnnamedAddr :cint] :nothing
+getAlignment:                               native 'LLVMGetAlignment [v :pointer] :cuint
+setAlignment:                               native 'LLVMSetAlignment [v :pointer bytes :cuint] :nothing
+globalSetMetadata:                          native 'LLVMGlobalSetMetadata [global :pointer kind :cuint md :pointer] :nothing
+globalEraseMetadata:                        native 'LLVMGlobalEraseMetadata [global :pointer kind :cuint] :nothing
+globalClearMetadata:                        native 'LLVMGlobalClearMetadata [global :pointer] :nothing
+globalCopyAllMetadata:                      native 'LLVMGlobalCopyAllMetadata [value :pointer 'numEntries :csize] :pointer
+disposeValueMetadataEntries:                native 'LLVMDisposeValueMetadataEntries [entries :pointer] :nothing
+valueMetadataEntriesGetKind:                native 'LLVMValueMetadataEntriesGetKind [entries :pointer index :cuint] :cuint
+valueMetadataEntriesGetMetadata:            native 'LLVMValueMetadataEntriesGetMetadata [entries :pointer index :cuint] :pointer
+addGlobal:                                  native 'LLVMAddGlobal [m :pointer ty :pointer name :string] :pointer
+addGlobalInAddressSpace:                    native 'LLVMAddGlobalInAddressSpace [m :pointer ty :pointer name :string addressSpace :cuint] :pointer
+getNamedGlobal:                             native 'LLVMGetNamedGlobal [m :pointer name :string] :pointer
+getFirstGlobal:                             native 'LLVMGetFirstGlobal [m :pointer] :pointer
+getLastGlobal:                              native 'LLVMGetLastGlobal [m :pointer] :pointer
+getNextGlobal:                              native 'LLVMGetNextGlobal [globalVar :pointer] :pointer
+getPreviousGlobal:                          native 'LLVMGetPreviousGlobal [globalVar :pointer] :pointer
+deleteGlobal:                               native 'LLVMDeleteGlobal [globalVar :pointer] :nothing
+getInitializer:                             native 'LLVMGetInitializer [globalVar :pointer] :pointer
+setInitializer:                             native 'LLVMSetInitializer [globalVar :pointer constantVal :pointer] :nothing
+isThreadLocal:                              native 'LLVMIsThreadLocal [globalVar :pointer] :cint
+setThreadLocal:                             native 'LLVMSetThreadLocal [globalVar :pointer isThreadLocal :cint] :nothing
+isGlobalConstant:                           native 'LLVMIsGlobalConstant [globalVar :pointer] :cint
+setGlobalConstant:                          native 'LLVMSetGlobalConstant [globalVar :pointer isConstant :cint] :nothing
+getThreadLocalMode:                         native 'LLVMGetThreadLocalMode [globalVar :pointer] :cint
+setThreadLocalMode:                         native 'LLVMSetThreadLocalMode [globalVar :pointer mode :cint] :nothing
+isExternallyInitialized:                    native 'LLVMIsExternallyInitialized [globalVar :pointer] :cint
+setExternallyInitialized:                   native 'LLVMSetExternallyInitialized [globalVar :pointer isExtInit :cint] :nothing
+addAlias2:                                  native 'LLVMAddAlias2 [m :pointer valueTy :pointer addrSpace :cuint aliasee :pointer name :string] :pointer
+getNamedGlobalAlias:                        native 'LLVMGetNamedGlobalAlias [m :pointer name :string nameLen :csize] :pointer
+getFirstGlobalAlias:                        native 'LLVMGetFirstGlobalAlias [m :pointer] :pointer
+getLastGlobalAlias:                         native 'LLVMGetLastGlobalAlias [m :pointer] :pointer
+getNextGlobalAlias:                         native 'LLVMGetNextGlobalAlias [ga :pointer] :pointer
+getPreviousGlobalAlias:                     native 'LLVMGetPreviousGlobalAlias [ga :pointer] :pointer
+aliasGetAliasee:                            native 'LLVMAliasGetAliasee [alias :pointer] :pointer
+aliasSetAliasee:                            native 'LLVMAliasSetAliasee [alias :pointer aliasee :pointer] :nothing
+deleteFunction:                             native 'LLVMDeleteFunction [fn :pointer] :nothing
+hasPersonalityFn:                           native 'LLVMHasPersonalityFn [fn :pointer] :cint
+getPersonalityFn:                           native 'LLVMGetPersonalityFn [fn :pointer] :pointer
+setPersonalityFn:                           native 'LLVMSetPersonalityFn [fn :pointer personalityFn :pointer] :nothing
+lookupIntrinsicID:                          native 'LLVMLookupIntrinsicID [name :string nameLen :csize] :cuint
+getIntrinsicID:                             native 'LLVMGetIntrinsicID [fn :pointer] :cuint
+getIntrinsicDeclaration:                    native 'LLVMGetIntrinsicDeclaration [mod :pointer id :cuint overloadTypes [:pointer] overloadCount :csize] :pointer
+intrinsicGetType:                           native 'LLVMIntrinsicGetType [ctx :pointer id :cuint overloadTypes [:pointer] overloadCount :csize] :pointer
+intrinsicGetName:                           native 'LLVMIntrinsicGetName [id :cuint 'nameLength :csize] :string
+intrinsicCopyOverloadedName:                native 'LLVMIntrinsicCopyOverloadedName [id :cuint overloadTypes [:pointer] overloadCount :csize 'nameLength :csize] :pointer
+intrinsicCopyOverloadedName2:               native 'LLVMIntrinsicCopyOverloadedName2 [mod :pointer id :cuint overloadTypes [:pointer] overloadCount :csize 'nameLength :csize] :pointer
+intrinsicIsOverloaded:                      native 'LLVMIntrinsicIsOverloaded [id :cuint] :cint
+getFunctionCallConv:                        native 'LLVMGetFunctionCallConv [fn :pointer] :cuint
+setFunctionCallConv:                        native 'LLVMSetFunctionCallConv [fn :pointer cc :cuint] :nothing
+getGC:                                      native 'LLVMGetGC [fn :pointer] :string
+setGC:                                      native 'LLVMSetGC [fn :pointer name :string] :nothing
+addAttributeAtIndex:                        native 'LLVMAddAttributeAtIndex [f :pointer idx :cuint a :pointer] :nothing
+getAttributeCountAtIndex:                   native 'LLVMGetAttributeCountAtIndex [f :pointer idx :cuint] :cuint
+getAttributesAtIndex:                       native 'LLVMGetAttributesAtIndex [f :pointer idx :cuint attrs :pointer] :nothing
+getEnumAttributeAtIndex:                    native 'LLVMGetEnumAttributeAtIndex [f :pointer idx :cuint kindID :cuint] :pointer
+getStringAttributeAtIndex:                  native 'LLVMGetStringAttributeAtIndex [f :pointer idx :cuint k :string kLen :cuint] :pointer
+removeEnumAttributeAtIndex:                 native 'LLVMRemoveEnumAttributeAtIndex [f :pointer idx :cuint kindID :cuint] :nothing
+removeStringAttributeAtIndex:               native 'LLVMRemoveStringAttributeAtIndex [f :pointer idx :cuint k :string kLen :cuint] :nothing
+addTargetDependentFunctionAttr:             native 'LLVMAddTargetDependentFunctionAttr [fn :pointer a :string v :string] :nothing
+countParams:                                native 'LLVMCountParams [fn :pointer] :cuint
+getParams:                                  native 'LLVMGetParams [fn :pointer params :pointer] :nothing
+getParam:                                   native 'LLVMGetParam [fn :pointer index :cuint] :pointer
+getParamParent:                             native 'LLVMGetParamParent [inst :pointer] :pointer
+getFirstParam:                              native 'LLVMGetFirstParam [fn :pointer] :pointer
+getLastParam:                               native 'LLVMGetLastParam [fn :pointer] :pointer
+getNextParam:                               native 'LLVMGetNextParam [arg :pointer] :pointer
+getPreviousParam:                           native 'LLVMGetPreviousParam [arg :pointer] :pointer
+setParamAlignment:                          native 'LLVMSetParamAlignment [arg :pointer align :cuint] :nothing
+addGlobalIFunc:                             native 'LLVMAddGlobalIFunc [m :pointer name :string nameLen :csize ty :pointer addrSpace :cuint resolver :pointer] :pointer
+getNamedGlobalIFunc:                        native 'LLVMGetNamedGlobalIFunc [m :pointer name :string nameLen :csize] :pointer
+getFirstGlobalIFunc:                        native 'LLVMGetFirstGlobalIFunc [m :pointer] :pointer
+getLastGlobalIFunc:                         native 'LLVMGetLastGlobalIFunc [m :pointer] :pointer
+getNextGlobalIFunc:                         native 'LLVMGetNextGlobalIFunc [iFunc :pointer] :pointer
+getPreviousGlobalIFunc:                     native 'LLVMGetPreviousGlobalIFunc [iFunc :pointer] :pointer
+getGlobalIFuncResolver:                     native 'LLVMGetGlobalIFuncResolver [iFunc :pointer] :pointer
+setGlobalIFuncResolver:                     native 'LLVMSetGlobalIFuncResolver [iFunc :pointer resolver :pointer] :nothing
+eraseGlobalIFunc:                           native 'LLVMEraseGlobalIFunc [iFunc :pointer] :nothing
+removeGlobalIFunc:                          native 'LLVMRemoveGlobalIFunc [iFunc :pointer] :nothing
+mdStringInContext2:                         native 'LLVMMDStringInContext2 [c :pointer str :string sLen :csize] :pointer
+mdNodeInContext2:                           native 'LLVMMDNodeInContext2 [c :pointer mDs [:pointer] count :csize] :pointer
+metadataAsValue:                            native 'LLVMMetadataAsValue [c :pointer md :pointer] :pointer
+valueAsMetadata:                            native 'LLVMValueAsMetadata [val :pointer] :pointer
+getMDString:                                native 'LLVMGetMDString [v :pointer 'length :cuint] :string
+getMDNodeNumOperands:                       native 'LLVMGetMDNodeNumOperands [v :pointer] :cuint
+getMDNodeOperands:                          native 'LLVMGetMDNodeOperands [v :pointer dest :pointer] :nothing
+replaceMDNodeOperandWith:                   native 'LLVMReplaceMDNodeOperandWith [v :pointer index :cuint replacement :pointer] :nothing
+mdStringInContext:                          native 'LLVMMDStringInContext [c :pointer str :string sLen :cuint] :pointer
+mdString:                                   native 'LLVMMDString [str :string sLen :cuint] :pointer
+mdNodeInContext:                            native 'LLVMMDNodeInContext [c :pointer vals [:pointer] count :cuint] :pointer
+mdNode:                                     native 'LLVMMDNode [vals [:pointer] count :cuint] :pointer
+createOperandBundle:                        native 'LLVMCreateOperandBundle [tag :string tagLen :csize args [:pointer] numArgs :cuint] :pointer
+disposeOperandBundle:                       native 'LLVMDisposeOperandBundle [bundle :pointer] :nothing
+getOperandBundleTag:                        native 'LLVMGetOperandBundleTag [bundle :pointer 'len :csize] :string
+getNumOperandBundleArgs:                    native 'LLVMGetNumOperandBundleArgs [bundle :pointer] :cuint
+getOperandBundleArgAtIndex:                 native 'LLVMGetOperandBundleArgAtIndex [bundle :pointer index :cuint] :pointer
+basicBlockAsValue:                          native 'LLVMBasicBlockAsValue [bb :pointer] :pointer
+valueIsBasicBlock:                          native 'LLVMValueIsBasicBlock [val :pointer] :cint
+valueAsBasicBlock:                          native 'LLVMValueAsBasicBlock [val :pointer] :pointer
+getBasicBlockName:                          native 'LLVMGetBasicBlockName [bb :pointer] :string
+getBasicBlockParent:                        native 'LLVMGetBasicBlockParent [bb :pointer] :pointer
+getBasicBlockTerminator:                    native 'LLVMGetBasicBlockTerminator [bb :pointer] :pointer
+countBasicBlocks:                           native 'LLVMCountBasicBlocks [fn :pointer] :cuint
+getBasicBlocks:                             native 'LLVMGetBasicBlocks [fn :pointer basicBlocks :pointer] :nothing
+getFirstBasicBlock:                         native 'LLVMGetFirstBasicBlock [fn :pointer] :pointer
+getLastBasicBlock:                          native 'LLVMGetLastBasicBlock [fn :pointer] :pointer
+getNextBasicBlock:                          native 'LLVMGetNextBasicBlock [bb :pointer] :pointer
+getPreviousBasicBlock:                      native 'LLVMGetPreviousBasicBlock [bb :pointer] :pointer
+getEntryBasicBlock:                         native 'LLVMGetEntryBasicBlock [fn :pointer] :pointer
+insertExistingBasicBlockAfterInsertBlock:   native 'LLVMInsertExistingBasicBlockAfterInsertBlock [builder :pointer bb :pointer] :nothing
+appendExistingBasicBlock:                   native 'LLVMAppendExistingBasicBlock [fn :pointer bb :pointer] :nothing
+createBasicBlockInContext:                  native 'LLVMCreateBasicBlockInContext [c :pointer name :string] :pointer
+appendBasicBlockInContext:                  native 'LLVMAppendBasicBlockInContext [c :pointer fn :pointer name :string] :pointer
+appendBasicBlock:                           native 'LLVMAppendBasicBlock [fn :pointer name :string] :pointer
+insertBasicBlockInContext:                  native 'LLVMInsertBasicBlockInContext [c :pointer bb :pointer name :string] :pointer
+insertBasicBlock:                           native 'LLVMInsertBasicBlock [insertBeforeBB :pointer name :string] :pointer
+deleteBasicBlock:                           native 'LLVMDeleteBasicBlock [bb :pointer] :nothing
+removeBasicBlockFromParent:                 native 'LLVMRemoveBasicBlockFromParent [bb :pointer] :nothing
+moveBasicBlockBefore:                       native 'LLVMMoveBasicBlockBefore [bb :pointer movePos :pointer] :nothing
+moveBasicBlockAfter:                        native 'LLVMMoveBasicBlockAfter [bb :pointer movePos :pointer] :nothing
+getFirstInstruction:                        native 'LLVMGetFirstInstruction [bb :pointer] :pointer
+getLastInstruction:                         native 'LLVMGetLastInstruction [bb :pointer] :pointer
+hasMetadata:                                native 'LLVMHasMetadata [val :pointer] :cint
+getMetadata:                                native 'LLVMGetMetadata [val :pointer kindID :cuint] :pointer
+setMetadata:                                native 'LLVMSetMetadata [val :pointer kindID :cuint node :pointer] :nothing
+instructionGetAllMetadataOtherThanDebugLoc: native 'LLVMInstructionGetAllMetadataOtherThanDebugLoc [instr :pointer 'numEntries :csize] :pointer
+getInstructionParent:                       native 'LLVMGetInstructionParent [inst :pointer] :pointer
+getNextInstruction:                         native 'LLVMGetNextInstruction [inst :pointer] :pointer
+getPreviousInstruction:                     native 'LLVMGetPreviousInstruction [inst :pointer] :pointer
+instructionRemoveFromParent:                native 'LLVMInstructionRemoveFromParent [inst :pointer] :nothing
+instructionEraseFromParent:                 native 'LLVMInstructionEraseFromParent [inst :pointer] :nothing
+deleteInstruction:                          native 'LLVMDeleteInstruction [inst :pointer] :nothing
+getInstructionOpcode:                       native 'LLVMGetInstructionOpcode [inst :pointer] :cint
+getICmpPredicate:                           native 'LLVMGetICmpPredicate [inst :pointer] :cint
+getFCmpPredicate:                           native 'LLVMGetFCmpPredicate [inst :pointer] :cint
+instructionClone:                           native 'LLVMInstructionClone [inst :pointer] :pointer
+isATerminatorInst:                          native 'LLVMIsATerminatorInst [inst :pointer] :pointer
+getNumArgOperands:                          native 'LLVMGetNumArgOperands [instr :pointer] :cuint
+setInstructionCallConv:                     native 'LLVMSetInstructionCallConv [instr :pointer cc :cuint] :nothing
+getInstructionCallConv:                     native 'LLVMGetInstructionCallConv [instr :pointer] :cuint
+setInstrParamAlignment:                     native 'LLVMSetInstrParamAlignment [instr :pointer idx :cuint align :cuint] :nothing
+addCallSiteAttribute:                       native 'LLVMAddCallSiteAttribute [c :pointer idx :cuint a :pointer] :nothing
+getCallSiteAttributeCount:                  native 'LLVMGetCallSiteAttributeCount [c :pointer idx :cuint] :cuint
+getCallSiteAttributes:                      native 'LLVMGetCallSiteAttributes [c :pointer idx :cuint attrs :pointer] :nothing
+getCallSiteEnumAttribute:                   native 'LLVMGetCallSiteEnumAttribute [c :pointer idx :cuint kindID :cuint] :pointer
+getCallSiteStringAttribute:                 native 'LLVMGetCallSiteStringAttribute [c :pointer idx :cuint k :string kLen :cuint] :pointer
+removeCallSiteEnumAttribute:                native 'LLVMRemoveCallSiteEnumAttribute [c :pointer idx :cuint kindID :cuint] :nothing
+removeCallSiteStringAttribute:              native 'LLVMRemoveCallSiteStringAttribute [c :pointer idx :cuint k :string kLen :cuint] :nothing
+getCalledFunctionType:                      native 'LLVMGetCalledFunctionType [c :pointer] :pointer
+getCalledValue:                             native 'LLVMGetCalledValue [instr :pointer] :pointer
+getNumOperandBundles:                       native 'LLVMGetNumOperandBundles [c :pointer] :cuint
+getOperandBundleAtIndex:                    native 'LLVMGetOperandBundleAtIndex [c :pointer index :cuint] :pointer
+isTailCall:                                 native 'LLVMIsTailCall [callInst :pointer] :cint
+setTailCall:                                native 'LLVMSetTailCall [callInst :pointer isTailCall :cint] :nothing
+getTailCallKind:                            native 'LLVMGetTailCallKind [callInst :pointer] :cint
+setTailCallKind:                            native 'LLVMSetTailCallKind [callInst :pointer kind :cint] :nothing
+getNormalDest:                              native 'LLVMGetNormalDest [invokeInst :pointer] :pointer
+getUnwindDest:                              native 'LLVMGetUnwindDest [invokeInst :pointer] :pointer
+setNormalDest:                              native 'LLVMSetNormalDest [invokeInst :pointer b :pointer] :nothing
+setUnwindDest:                              native 'LLVMSetUnwindDest [invokeInst :pointer b :pointer] :nothing
+getNumSuccessors:                           native 'LLVMGetNumSuccessors [term :pointer] :cuint
+getSuccessor:                               native 'LLVMGetSuccessor [term :pointer i :cuint] :pointer
+setSuccessor:                               native 'LLVMSetSuccessor [term :pointer i :cuint block :pointer] :nothing
+isConditional:                              native 'LLVMIsConditional [branch :pointer] :cint
+getCondition:                               native 'LLVMGetCondition [branch :pointer] :pointer
+setCondition:                               native 'LLVMSetCondition [branch :pointer cond :pointer] :nothing
+getSwitchDefaultDest:                       native 'LLVMGetSwitchDefaultDest [switchInstr :pointer] :pointer
+getAllocatedType:                           native 'LLVMGetAllocatedType [alloca :pointer] :pointer
+isInBounds:                                 native 'LLVMIsInBounds [gep :pointer] :cint
+setIsInBounds:                              native 'LLVMSetIsInBounds [gep :pointer inBounds :cint] :nothing
+getGEPSourceElementType:                    native 'LLVMGetGEPSourceElementType [gep :pointer] :pointer
+addIncoming:                                native 'LLVMAddIncoming [phiNode :pointer incomingValues [:pointer] incomingBlocks [:pointer] count :cuint] :nothing
+countIncoming:                              native 'LLVMCountIncoming [phiNode :pointer] :cuint
+getIncomingValue:                           native 'LLVMGetIncomingValue [phiNode :pointer index :cuint] :pointer
+getIncomingBlock:                           native 'LLVMGetIncomingBlock [phiNode :pointer index :cuint] :pointer
+getNumIndices:                              native 'LLVMGetNumIndices [inst :pointer] :cuint
+getIndices:                                 native 'LLVMGetIndices [inst :pointer] :pointer
+createBuilderInContext:                     native 'LLVMCreateBuilderInContext [c :pointer] :pointer
+createBuilder:                              native 'LLVMCreateBuilder [] :pointer
+positionBuilder:                            native 'LLVMPositionBuilder [builder :pointer block :pointer instr :pointer] :nothing
+positionBuilderBefore:                      native 'LLVMPositionBuilderBefore [builder :pointer instr :pointer] :nothing
+positionBuilderAtEnd:                       native 'LLVMPositionBuilderAtEnd [builder :pointer block :pointer] :nothing
+getInsertBlock:                             native 'LLVMGetInsertBlock [builder :pointer] :pointer
+clearInsertionPosition:                     native 'LLVMClearInsertionPosition [builder :pointer] :nothing
+insertIntoBuilder:                          native 'LLVMInsertIntoBuilder [builder :pointer instr :pointer] :nothing
+insertIntoBuilderWithName:                  native 'LLVMInsertIntoBuilderWithName [builder :pointer instr :pointer name :string] :nothing
+disposeBuilder:                             native 'LLVMDisposeBuilder [builder :pointer] :nothing
+getCurrentDebugLocation2:                   native 'LLVMGetCurrentDebugLocation2 [builder :pointer] :pointer
+setCurrentDebugLocation2:                   native 'LLVMSetCurrentDebugLocation2 [builder :pointer loc :pointer] :nothing
+setInstDebugLocation:                       native 'LLVMSetInstDebugLocation [builder :pointer inst :pointer] :nothing
+addMetadataToInst:                          native 'LLVMAddMetadataToInst [builder :pointer inst :pointer] :nothing
+builderGetDefaultFPMathTag:                 native 'LLVMBuilderGetDefaultFPMathTag [builder :pointer] :pointer
+builderSetDefaultFPMathTag:                 native 'LLVMBuilderSetDefaultFPMathTag [builder :pointer fPMathTag :pointer] :nothing
+setCurrentDebugLocation:                    native 'LLVMSetCurrentDebugLocation [builder :pointer l :pointer] :nothing
+getCurrentDebugLocation:                    native 'LLVMGetCurrentDebugLocation [builder :pointer] :pointer
+buildRetVoid:                               native 'LLVMBuildRetVoid [value0 :pointer] :pointer
+buildRet:                                   native 'LLVMBuildRet [value0 :pointer v :pointer] :pointer
+buildAggregateRet:                          native 'LLVMBuildAggregateRet [value0 :pointer retVals [:pointer] n :cuint] :pointer
+buildBr:                                    native 'LLVMBuildBr [value0 :pointer dest :pointer] :pointer
+buildCondBr:                                native 'LLVMBuildCondBr [value0 :pointer if :pointer then :pointer else :pointer] :pointer
+buildSwitch:                                native 'LLVMBuildSwitch [value0 :pointer v :pointer else :pointer numCases :cuint] :pointer
+buildIndirectBr:                            native 'LLVMBuildIndirectBr [b :pointer addr :pointer numDests :cuint] :pointer
+buildInvoke2:                               native 'LLVMBuildInvoke2 [value0 :pointer ty :pointer fn :pointer args [:pointer] numArgs :cuint then :pointer catch :pointer name :string] :pointer
+buildInvokeWithOperandBundles:              native 'LLVMBuildInvokeWithOperandBundles [value0 :pointer ty :pointer fn :pointer args [:pointer] numArgs :cuint then :pointer catch :pointer bundles [:pointer] numBundles :cuint name :string] :pointer
+buildUnreachable:                           native 'LLVMBuildUnreachable [value0 :pointer] :pointer
+buildResume:                                native 'LLVMBuildResume [b :pointer exn :pointer] :pointer
+buildLandingPad:                            native 'LLVMBuildLandingPad [b :pointer ty :pointer persFn :pointer numClauses :cuint name :string] :pointer
+buildCleanupRet:                            native 'LLVMBuildCleanupRet [b :pointer catchPad :pointer bb :pointer] :pointer
+buildCatchRet:                              native 'LLVMBuildCatchRet [b :pointer catchPad :pointer bb :pointer] :pointer
+buildCatchPad:                              native 'LLVMBuildCatchPad [b :pointer parentPad :pointer args [:pointer] numArgs :cuint name :string] :pointer
+buildCleanupPad:                            native 'LLVMBuildCleanupPad [b :pointer parentPad :pointer args [:pointer] numArgs :cuint name :string] :pointer
+buildCatchSwitch:                           native 'LLVMBuildCatchSwitch [b :pointer parentPad :pointer unwindBB :pointer numHandlers :cuint name :string] :pointer
+addCase:                                    native 'LLVMAddCase [switch :pointer onVal :pointer dest :pointer] :nothing
+addDestination:                             native 'LLVMAddDestination [indirectBr :pointer dest :pointer] :nothing
+getNumClauses:                              native 'LLVMGetNumClauses [landingPad :pointer] :cuint
+getClause:                                  native 'LLVMGetClause [landingPad :pointer idx :cuint] :pointer
+addClause:                                  native 'LLVMAddClause [landingPad :pointer clauseVal :pointer] :nothing
+isCleanup:                                  native 'LLVMIsCleanup [landingPad :pointer] :cint
+setCleanup:                                 native 'LLVMSetCleanup [landingPad :pointer val :cint] :nothing
+addHandler:                                 native 'LLVMAddHandler [catchSwitch :pointer dest :pointer] :nothing
+getNumHandlers:                             native 'LLVMGetNumHandlers [catchSwitch :pointer] :cuint
+getHandlers:                                native 'LLVMGetHandlers [catchSwitch :pointer handlers :pointer] :nothing
+getArgOperand:                              native 'LLVMGetArgOperand [funclet :pointer i :cuint] :pointer
+setArgOperand:                              native 'LLVMSetArgOperand [funclet :pointer i :cuint value :pointer] :nothing
+getParentCatchSwitch:                       native 'LLVMGetParentCatchSwitch [catchPad :pointer] :pointer
+setParentCatchSwitch:                       native 'LLVMSetParentCatchSwitch [catchPad :pointer catchSwitch :pointer] :nothing
+buildAdd:                                   native 'LLVMBuildAdd [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildNSWAdd:                                native 'LLVMBuildNSWAdd [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildNUWAdd:                                native 'LLVMBuildNUWAdd [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildFAdd:                                  native 'LLVMBuildFAdd [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildSub:                                   native 'LLVMBuildSub [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildNSWSub:                                native 'LLVMBuildNSWSub [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildNUWSub:                                native 'LLVMBuildNUWSub [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildFSub:                                  native 'LLVMBuildFSub [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildMul:                                   native 'LLVMBuildMul [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildNSWMul:                                native 'LLVMBuildNSWMul [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildNUWMul:                                native 'LLVMBuildNUWMul [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildFMul:                                  native 'LLVMBuildFMul [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildUDiv:                                  native 'LLVMBuildUDiv [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildExactUDiv:                             native 'LLVMBuildExactUDiv [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildSDiv:                                  native 'LLVMBuildSDiv [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildExactSDiv:                             native 'LLVMBuildExactSDiv [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildFDiv:                                  native 'LLVMBuildFDiv [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildURem:                                  native 'LLVMBuildURem [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildSRem:                                  native 'LLVMBuildSRem [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildFRem:                                  native 'LLVMBuildFRem [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildShl:                                   native 'LLVMBuildShl [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildLShr:                                  native 'LLVMBuildLShr [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildAShr:                                  native 'LLVMBuildAShr [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildAnd:                                   native 'LLVMBuildAnd [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildOr:                                    native 'LLVMBuildOr [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildXor:                                   native 'LLVMBuildXor [value0 :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildBinOp:                                 native 'LLVMBuildBinOp [b :pointer op :cint lhs :pointer rhs :pointer name :string] :pointer
+buildNeg:                                   native 'LLVMBuildNeg [value0 :pointer v :pointer name :string] :pointer
+buildNSWNeg:                                native 'LLVMBuildNSWNeg [b :pointer v :pointer name :string] :pointer
+buildNUWNeg:                                native 'LLVMBuildNUWNeg [b :pointer v :pointer name :string] :pointer
+buildFNeg:                                  native 'LLVMBuildFNeg [value0 :pointer v :pointer name :string] :pointer
+buildNot:                                   native 'LLVMBuildNot [value0 :pointer v :pointer name :string] :pointer
+getNUW:                                     native 'LLVMGetNUW [arithInst :pointer] :cint
+setNUW:                                     native 'LLVMSetNUW [arithInst :pointer hasNUW :cint] :nothing
+getNSW:                                     native 'LLVMGetNSW [arithInst :pointer] :cint
+setNSW:                                     native 'LLVMSetNSW [arithInst :pointer hasNSW :cint] :nothing
+getExact:                                   native 'LLVMGetExact [divOrShrInst :pointer] :cint
+setExact:                                   native 'LLVMSetExact [divOrShrInst :pointer isExact :cint] :nothing
+getNNeg:                                    native 'LLVMGetNNeg [nonNegInst :pointer] :cint
+setNNeg:                                    native 'LLVMSetNNeg [nonNegInst :pointer isNonNeg :cint] :nothing
+getFastMathFlags:                           native 'LLVMGetFastMathFlags [fPMathInst :pointer] :cuint
+setFastMathFlags:                           native 'LLVMSetFastMathFlags [fPMathInst :pointer fmf :cuint] :nothing
+canValueUseFastMathFlags:                   native 'LLVMCanValueUseFastMathFlags [inst :pointer] :cint
+getIsDisjoint:                              native 'LLVMGetIsDisjoint [inst :pointer] :cint
+setIsDisjoint:                              native 'LLVMSetIsDisjoint [inst :pointer isDisjoint :cint] :nothing
+buildMalloc:                                native 'LLVMBuildMalloc [value0 :pointer ty :pointer name :string] :pointer
+buildArrayMalloc:                           native 'LLVMBuildArrayMalloc [value0 :pointer ty :pointer val :pointer name :string] :pointer
+buildMemSet:                                native 'LLVMBuildMemSet [b :pointer ptr :pointer val :pointer len :pointer align :cuint] :pointer
+buildMemCpy:                                native 'LLVMBuildMemCpy [b :pointer dst :pointer dstAlign :cuint src :pointer srcAlign :cuint size :pointer] :pointer
+buildMemMove:                               native 'LLVMBuildMemMove [b :pointer dst :pointer dstAlign :cuint src :pointer srcAlign :cuint size :pointer] :pointer
+buildAlloca:                                native 'LLVMBuildAlloca [value0 :pointer ty :pointer name :string] :pointer
+buildArrayAlloca:                           native 'LLVMBuildArrayAlloca [value0 :pointer ty :pointer val :pointer name :string] :pointer
+buildFree:                                  native 'LLVMBuildFree [value0 :pointer pointerVal :pointer] :pointer
+buildLoad2:                                 native 'LLVMBuildLoad2 [value0 :pointer ty :pointer pointerVal :pointer name :string] :pointer
+buildStore:                                 native 'LLVMBuildStore [value0 :pointer val :pointer ptr :pointer] :pointer
+buildGEP2:                                  native 'LLVMBuildGEP2 [b :pointer ty :pointer pointer :pointer indices [:pointer] numIndices :cuint name :string] :pointer
+buildInBoundsGEP2:                          native 'LLVMBuildInBoundsGEP2 [b :pointer ty :pointer pointer :pointer indices [:pointer] numIndices :cuint name :string] :pointer
+buildStructGEP2:                            native 'LLVMBuildStructGEP2 [b :pointer ty :pointer pointer :pointer idx :cuint name :string] :pointer
+buildGlobalString:                          native 'LLVMBuildGlobalString [b :pointer str :string name :string] :pointer
+buildGlobalStringPtr:                       native 'LLVMBuildGlobalStringPtr [b :pointer str :string name :string] :pointer
+getVolatile:                                native 'LLVMGetVolatile [inst :pointer] :cint
+setVolatile:                                native 'LLVMSetVolatile [memoryAccessInst :pointer isVolatile :cint] :nothing
+getWeak:                                    native 'LLVMGetWeak [cmpXchgInst :pointer] :cint
+setWeak:                                    native 'LLVMSetWeak [cmpXchgInst :pointer isWeak :cint] :nothing
+getOrdering:                                native 'LLVMGetOrdering [memoryAccessInst :pointer] :cint
+setOrdering:                                native 'LLVMSetOrdering [memoryAccessInst :pointer ordering :cint] :nothing
+getAtomicRMWBinOp:                          native 'LLVMGetAtomicRMWBinOp [atomicRMWInst :pointer] :cint
+setAtomicRMWBinOp:                          native 'LLVMSetAtomicRMWBinOp [atomicRMWInst :pointer binOp :cint] :nothing
+buildTrunc:                                 native 'LLVMBuildTrunc [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildZExt:                                  native 'LLVMBuildZExt [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildSExt:                                  native 'LLVMBuildSExt [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildFPToUI:                                native 'LLVMBuildFPToUI [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildFPToSI:                                native 'LLVMBuildFPToSI [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildUIToFP:                                native 'LLVMBuildUIToFP [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildSIToFP:                                native 'LLVMBuildSIToFP [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildFPTrunc:                               native 'LLVMBuildFPTrunc [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildFPExt:                                 native 'LLVMBuildFPExt [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildPtrToInt:                              native 'LLVMBuildPtrToInt [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildIntToPtr:                              native 'LLVMBuildIntToPtr [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildBitCast:                               native 'LLVMBuildBitCast [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildAddrSpaceCast:                         native 'LLVMBuildAddrSpaceCast [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildZExtOrBitCast:                         native 'LLVMBuildZExtOrBitCast [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildSExtOrBitCast:                         native 'LLVMBuildSExtOrBitCast [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildTruncOrBitCast:                        native 'LLVMBuildTruncOrBitCast [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildCast:                                  native 'LLVMBuildCast [b :pointer op :cint val :pointer destTy :pointer name :string] :pointer
+buildPointerCast:                           native 'LLVMBuildPointerCast [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildIntCast2:                              native 'LLVMBuildIntCast2 [value0 :pointer val :pointer destTy :pointer isSigned :cint name :string] :pointer
+buildFPCast:                                native 'LLVMBuildFPCast [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+buildIntCast:                               native 'LLVMBuildIntCast [value0 :pointer val :pointer destTy :pointer name :string] :pointer
+getCastOpcode:                              native 'LLVMGetCastOpcode [src :pointer srcIsSigned :cint destTy :pointer destIsSigned :cint] :cint
+buildICmp:                                  native 'LLVMBuildICmp [value0 :pointer op :cint lhs :pointer rhs :pointer name :string] :pointer
+buildFCmp:                                  native 'LLVMBuildFCmp [value0 :pointer op :cint lhs :pointer rhs :pointer name :string] :pointer
+buildPhi:                                   native 'LLVMBuildPhi [value0 :pointer ty :pointer name :string] :pointer
+buildCall2:                                 native 'LLVMBuildCall2 [value0 :pointer value1 :pointer fn :pointer args [:pointer] numArgs :cuint name :string] :pointer
+buildCallWithOperandBundles:                native 'LLVMBuildCallWithOperandBundles [value0 :pointer value1 :pointer fn :pointer args [:pointer] numArgs :cuint bundles [:pointer] numBundles :cuint name :string] :pointer
+buildSelect:                                native 'LLVMBuildSelect [value0 :pointer if :pointer then :pointer else :pointer name :string] :pointer
+buildVAArg:                                 native 'LLVMBuildVAArg [value0 :pointer list :pointer ty :pointer name :string] :pointer
+buildExtractElement:                        native 'LLVMBuildExtractElement [value0 :pointer vecVal :pointer index :pointer name :string] :pointer
+buildInsertElement:                         native 'LLVMBuildInsertElement [value0 :pointer vecVal :pointer eltVal :pointer index :pointer name :string] :pointer
+buildShuffleVector:                         native 'LLVMBuildShuffleVector [value0 :pointer v1 :pointer v2 :pointer mask :pointer name :string] :pointer
+buildExtractValue:                          native 'LLVMBuildExtractValue [value0 :pointer aggVal :pointer index :cuint name :string] :pointer
+buildInsertValue:                           native 'LLVMBuildInsertValue [value0 :pointer aggVal :pointer eltVal :pointer index :cuint name :string] :pointer
+buildFreeze:                                native 'LLVMBuildFreeze [value0 :pointer val :pointer name :string] :pointer
+buildIsNull:                                native 'LLVMBuildIsNull [value0 :pointer val :pointer name :string] :pointer
+buildIsNotNull:                             native 'LLVMBuildIsNotNull [value0 :pointer val :pointer name :string] :pointer
+buildPtrDiff2:                              native 'LLVMBuildPtrDiff2 [value0 :pointer elemTy :pointer lhs :pointer rhs :pointer name :string] :pointer
+buildFence:                                 native 'LLVMBuildFence [b :pointer ordering :cint singleThread :cint name :string] :pointer
+buildAtomicRMW:                             native 'LLVMBuildAtomicRMW [b :pointer op :cint ptr :pointer val :pointer ordering :cint singleThread :cint] :pointer
+buildAtomicCmpXchg:                         native 'LLVMBuildAtomicCmpXchg [b :pointer ptr :pointer cmp :pointer new :pointer successOrdering :cint failureOrdering :cint singleThread :cint] :pointer
+getNumMaskElements:                         native 'LLVMGetNumMaskElements [shuffleVectorInst :pointer] :cuint
+getUndefMaskElem:                           native 'LLVMGetUndefMaskElem [] :cint
+getMaskValue:                               native 'LLVMGetMaskValue [shuffleVectorInst :pointer elt :cuint] :cint
+isAtomicSingleThread:                       native 'LLVMIsAtomicSingleThread [atomicInst :pointer] :cint
+setAtomicSingleThread:                      native 'LLVMSetAtomicSingleThread [atomicInst :pointer singleThread :cint] :nothing
+getCmpXchgSuccessOrdering:                  native 'LLVMGetCmpXchgSuccessOrdering [cmpXchgInst :pointer] :cint
+setCmpXchgSuccessOrdering:                  native 'LLVMSetCmpXchgSuccessOrdering [cmpXchgInst :pointer ordering :cint] :nothing
+getCmpXchgFailureOrdering:                  native 'LLVMGetCmpXchgFailureOrdering [cmpXchgInst :pointer] :cint
+setCmpXchgFailureOrdering:                  native 'LLVMSetCmpXchgFailureOrdering [cmpXchgInst :pointer ordering :cint] :nothing
+createModuleProviderForExistingModule:      native 'LLVMCreateModuleProviderForExistingModule [m :pointer] :pointer
+disposeModuleProvider:                      native 'LLVMDisposeModuleProvider [m :pointer] :nothing
+createMemoryBufferWithContentsOfFile:       native 'LLVMCreateMemoryBufferWithContentsOfFile [path :string 'outMemBuf :pointer 'outMessage :pointer] :cint
+createMemoryBufferWithSTDIN:                native 'LLVMCreateMemoryBufferWithSTDIN ['outMemBuf :pointer 'outMessage :pointer] :cint
+createMemoryBufferWithMemoryRange:          native 'LLVMCreateMemoryBufferWithMemoryRange [inputData :string inputDataLength :csize bufferName :string requiresNullTerminator :cint] :pointer
+createMemoryBufferWithMemoryRangeCopy:      native 'LLVMCreateMemoryBufferWithMemoryRangeCopy [inputData :string inputDataLength :csize bufferName :string] :pointer
+getBufferStart:                             native 'LLVMGetBufferStart [memBuf :pointer] :string
+getBufferSize:                              native 'LLVMGetBufferSize [memBuf :pointer] :csize
+disposeMemoryBuffer:                        native 'LLVMDisposeMemoryBuffer [memBuf :pointer] :nothing
+createPassManager:                          native 'LLVMCreatePassManager [] :pointer
+createFunctionPassManagerForModule:         native 'LLVMCreateFunctionPassManagerForModule [m :pointer] :pointer
+createFunctionPassManager:                  native 'LLVMCreateFunctionPassManager [mp :pointer] :pointer
+runPassManager:                             native 'LLVMRunPassManager [pm :pointer m :pointer] :cint
+initializeFunctionPassManager:              native 'LLVMInitializeFunctionPassManager [fpm :pointer] :cint
+runFunctionPassManager:                     native 'LLVMRunFunctionPassManager [fpm :pointer f :pointer] :cint
+finalizeFunctionPassManager:                native 'LLVMFinalizeFunctionPassManager [fpm :pointer] :cint
+disposePassManager:                         native 'LLVMDisposePassManager [pm :pointer] :nothing
+startMultithreaded:                         native 'LLVMStartMultithreaded [] :cint
+stopMultithreaded:                          native 'LLVMStopMultithreaded [] :nothing
+isMultithreaded:                            native 'LLVMIsMultithreaded [] :cint
+createConstantRangeAttribute:               native 'LLVMCreateConstantRangeAttribute [c :pointer kindID :cuint numBits :cuint lowerWords [:u64] upperWords [:u64]] :pointer
+isNewDbgInfoFormat:                         native 'LLVMIsNewDbgInfoFormat [m :pointer] :cint
+setIsNewDbgInfoFormat:                      native 'LLVMSetIsNewDbgInfoFormat [m :pointer useNewFormat :cint] :nothing
+getConstantPtrAuthPointer:                  native 'LLVMGetConstantPtrAuthPointer [ptrAuth :pointer] :pointer
+getConstantPtrAuthKey:                      native 'LLVMGetConstantPtrAuthKey [ptrAuth :pointer] :pointer
+getConstantPtrAuthDiscriminator:            native 'LLVMGetConstantPtrAuthDiscriminator [ptrAuth :pointer] :pointer
+getConstantPtrAuthAddrDiscriminator:        native 'LLVMGetConstantPtrAuthAddrDiscriminator [ptrAuth :pointer] :pointer
+getTargetExtTypeName:                       native 'LLVMGetTargetExtTypeName [targetExtTy :pointer] :string
+getTargetExtTypeNumTypeParams:              native 'LLVMGetTargetExtTypeNumTypeParams [targetExtTy :pointer] :cuint
+getTargetExtTypeTypeParam:                  native 'LLVMGetTargetExtTypeTypeParam [targetExtTy :pointer idx :cuint] :pointer
+getTargetExtTypeNumIntParams:               native 'LLVMGetTargetExtTypeNumIntParams [targetExtTy :pointer] :cuint
+getTargetExtTypeIntParam:                   native 'LLVMGetTargetExtTypeIntParam [targetExtTy :pointer idx :cuint] :cuint
+printDbgRecordToString:                     native 'LLVMPrintDbgRecordToString [record :pointer] :pointer
+isAConstantPtrAuth:                         native 'LLVMIsAConstantPtrAuth [val :pointer] :pointer
+constStringInContext2:                      native 'LLVMConstStringInContext2 [c :pointer str :string length :csize dontNullTerminate :cint] :pointer
+constantPtrAuth:                            native 'LLVMConstantPtrAuth [ptr :pointer key :pointer disc :pointer addrDisc :pointer] :pointer
+constGEPWithNoWrapFlags:                    native 'LLVMConstGEPWithNoWrapFlags [ty :pointer constantVal :pointer constantIndices [:pointer] numIndices :cuint noWrapFlags :cuint] :pointer
+getBlockAddressFunction:                    native 'LLVMGetBlockAddressFunction [blockAddr :pointer] :pointer
+getBlockAddressBasicBlock:                  native 'LLVMGetBlockAddressBasicBlock [blockAddr :pointer] :pointer
+getPrefixData:                              native 'LLVMGetPrefixData [fn :pointer] :pointer
+hasPrefixData:                              native 'LLVMHasPrefixData [fn :pointer] :cint
+setPrefixData:                              native 'LLVMSetPrefixData [fn :pointer prefixData :pointer] :nothing
+getPrologueData:                            native 'LLVMGetPrologueData [fn :pointer] :pointer
+hasPrologueData:                            native 'LLVMHasPrologueData [fn :pointer] :cint
+setPrologueData:                            native 'LLVMSetPrologueData [fn :pointer prologueData :pointer] :nothing
+getCallBrDefaultDest:                       native 'LLVMGetCallBrDefaultDest [callBr :pointer] :pointer
+getCallBrNumIndirectDests:                  native 'LLVMGetCallBrNumIndirectDests [callBr :pointer] :cuint
+getCallBrIndirectDest:                      native 'LLVMGetCallBrIndirectDest [callBr :pointer idx :cuint] :pointer
+gepGetNoWrapFlags:                          native 'LLVMGEPGetNoWrapFlags [gep :pointer] :cuint
+gepSetNoWrapFlags:                          native 'LLVMGEPSetNoWrapFlags [gep :pointer noWrapFlags :cuint] :nothing
+positionBuilderBeforeDbgRecords:            native 'LLVMPositionBuilderBeforeDbgRecords [builder :pointer block :pointer inst :pointer] :nothing
+positionBuilderBeforeInstrAndDbgRecords:    native 'LLVMPositionBuilderBeforeInstrAndDbgRecords [builder :pointer instr :pointer] :nothing
+buildCallBr:                                native 'LLVMBuildCallBr [b :pointer ty :pointer fn :pointer defaultDest :pointer indirectDests [:pointer] numIndirectDests :cuint args [:pointer] numArgs :cuint bundles [:pointer] numBundles :cuint name :string] :pointer
+buildGEPWithNoWrapFlags:                    native 'LLVMBuildGEPWithNoWrapFlags [b :pointer ty :pointer pointer :pointer indices [:pointer] numIndices :cuint name :string noWrapFlags :cuint] :pointer
+getSyncScopeID:                             native 'LLVMGetSyncScopeID [c :pointer name :string sLen :csize] :cuint
+getNamedFunctionWithLength:                 native 'LLVMGetNamedFunctionWithLength [m :pointer name :string length :csize] :pointer
+getValueContext:                            native 'LLVMGetValueContext [val :pointer] :pointer
+getNamedGlobalWithLength:                   native 'LLVMGetNamedGlobalWithLength [m :pointer name :string length :csize] :pointer
+getFirstDbgRecord:                          native 'LLVMGetFirstDbgRecord [inst :pointer] :pointer
+getLastDbgRecord:                           native 'LLVMGetLastDbgRecord [inst :pointer] :pointer
+getNextDbgRecord:                           native 'LLVMGetNextDbgRecord [dbgRecord :pointer] :pointer
+getPreviousDbgRecord:                       native 'LLVMGetPreviousDbgRecord [dbgRecord :pointer] :pointer
+getBuilderContext:                          native 'LLVMGetBuilderContext [builder :pointer] :pointer
+buildFenceSyncScope:                        native 'LLVMBuildFenceSyncScope [b :pointer ordering :cint ssid :cuint name :string] :pointer
+buildAtomicRMWSyncScope:                    native 'LLVMBuildAtomicRMWSyncScope [b :pointer op :cint ptr :pointer val :pointer ordering :cint ssid :cuint] :pointer
+buildAtomicCmpXchgSyncScope:                native 'LLVMBuildAtomicCmpXchgSyncScope [b :pointer ptr :pointer cmp :pointer new :pointer successOrdering :cint failureOrdering :cint ssid :cuint] :pointer
+isAtomic:                                   native 'LLVMIsAtomic [inst :pointer] :cint
+getAtomicSyncScopeID:                       native 'LLVMGetAtomicSyncScopeID [atomicInst :pointer] :cuint
+setAtomicSyncScopeID:                       native 'LLVMSetAtomicSyncScopeID [atomicInst :pointer ssid :cuint] :nothing
+getRawDataValues:                           native 'LLVMGetRawDataValues [c :pointer 'sizeInBytes :csize] :string
+constDataArray:                             native 'LLVMConstDataArray [elementTy :pointer data :string sizeInBytes :csize] :pointer
+getICmpSameSign:                            native 'LLVMGetICmpSameSign [inst :pointer] :cint
+setICmpSameSign:                            native 'LLVMSetICmpSameSign [inst :pointer sameSign :cint] :nothing
+getOrInsertFunction:                        native 'LLVMGetOrInsertFunction [m :pointer name :string nameLen :csize functionTy :pointer] :pointer
+constFPFromBits:                            native 'LLVMConstFPFromBits [ty :pointer n [:u64]] :pointer
+globalAddMetadata:                          native 'LLVMGlobalAddMetadata [global :pointer kind :cuint md :pointer] :nothing
+globalAddDebugInfo:                         native 'LLVMGlobalAddDebugInfo [global :pointer gve :pointer] :nothing
+dbgRecordGetDebugLoc:                       native 'LLVMDbgRecordGetDebugLoc [rec :pointer] :pointer
+dbgRecordGetKind:                           native 'LLVMDbgRecordGetKind [rec :pointer] :cint
+dbgVariableRecordGetValue:                  native 'LLVMDbgVariableRecordGetValue [rec :pointer opIdx :cuint] :pointer
+dbgVariableRecordGetVariable:               native 'LLVMDbgVariableRecordGetVariable [rec :pointer] :pointer
+dbgVariableRecordGetExpression:             native 'LLVMDbgVariableRecordGetExpression [rec :pointer] :pointer
+getSwitchCaseValue:                         native 'LLVMGetSwitchCaseValue [switchInstr :pointer i :cuint] :pointer
+setSwitchCaseValue:                         native 'LLVMSetSwitchCaseValue [switchInstr :pointer i :cuint caseValue :pointer] :nothing
+createDenormalFPEnvAttribute:               native 'LLVMCreateDenormalFPEnvAttribute [c :pointer defaultModeOutput :cint defaultModeInput :cint floatModeOutput :cint floatModeInput :cint] :pointer
+byteTypeInContext:                          native 'LLVMByteTypeInContext [c :pointer numBits :cuint] :pointer
+getByteTypeWidth:                           native 'LLVMGetByteTypeWidth [byteTy :pointer] :cuint
+isAConstantByte:                            native 'LLVMIsAConstantByte [val :pointer] :pointer
+isAUncondBrInst:                            native 'LLVMIsAUncondBrInst [val :pointer] :pointer
+isACondBrInst:                              native 'LLVMIsACondBrInst [val :pointer] :pointer
+constByte:                                  native 'LLVMConstByte [byteTy :pointer n :u64] :pointer
+constByteOfArbitraryPrecision:              native 'LLVMConstByteOfArbitraryPrecision [byteTy :pointer numWords :cuint words [:u64]] :pointer
+constByteOfStringAndSize:                   native 'LLVMConstByteOfStringAndSize [byteTy :pointer text :string sLen :csize radix :u8] :pointer
+constByteGetZExtValue:                      native 'LLVMConstByteGetZExtValue [constantVal :pointer] :u64
+constByteGetSExtValue:                      native 'LLVMConstByteGetSExtValue [constantVal :pointer] :i64
+
+;---------------------------
+; DebugInfo.h
+;---------------------------
+
+debugMetadataVersion:                          native 'LLVMDebugMetadataVersion [] :cuint
+getModuleDebugMetadataVersion:                 native 'LLVMGetModuleDebugMetadataVersion [module :pointer] :cuint
+stripModuleDebugInfo:                          native 'LLVMStripModuleDebugInfo [module :pointer] :cint
+createDIBuilderDisallowUnresolved:             native 'LLVMCreateDIBuilderDisallowUnresolved [m :pointer] :pointer
+createDIBuilder:                               native 'LLVMCreateDIBuilder [m :pointer] :pointer
+disposeDIBuilder:                              native 'LLVMDisposeDIBuilder [builder :pointer] :nothing
+diBuilderFinalize:                             native 'LLVMDIBuilderFinalize [builder :pointer] :nothing
+diBuilderFinalizeSubprogram:                   native 'LLVMDIBuilderFinalizeSubprogram [builder :pointer subprogram :pointer] :nothing
+diBuilderCreateCompileUnit:                    native 'LLVMDIBuilderCreateCompileUnit [builder :pointer lang :cint fileRef :pointer producer :string producerLen :csize isOptimized :cint flags :string flagsLen :csize runtimeVer :cuint splitName :string splitNameLen :csize kind :cint dWOId :cuint splitDebugInlining :cint debugInfoForProfiling :cint sysRoot :string sysRootLen :csize sdk :string sDKLen :csize] :pointer
+diBuilderCreateFile:                           native 'LLVMDIBuilderCreateFile [builder :pointer filename :string filenameLen :csize directory :string directoryLen :csize] :pointer
+diBuilderCreateModule:                         native 'LLVMDIBuilderCreateModule [builder :pointer parentScope :pointer name :string nameLen :csize configMacros :string configMacrosLen :csize includePath :string includePathLen :csize aPINotesFile :string aPINotesFileLen :csize] :pointer
+diBuilderCreateNameSpace:                      native 'LLVMDIBuilderCreateNameSpace [builder :pointer parentScope :pointer name :string nameLen :csize exportSymbols :cint] :pointer
+diBuilderCreateFunction:                       native 'LLVMDIBuilderCreateFunction [builder :pointer scope :pointer name :string nameLen :csize linkageName :string linkageNameLen :csize file :pointer lineNo :cuint ty :pointer isLocalToUnit :cint isDefinition :cint scopeLine :cuint flags :cint isOptimized :cint] :pointer
+diBuilderCreateLexicalBlock:                   native 'LLVMDIBuilderCreateLexicalBlock [builder :pointer scope :pointer file :pointer line :cuint column :cuint] :pointer
+diBuilderCreateLexicalBlockFile:               native 'LLVMDIBuilderCreateLexicalBlockFile [builder :pointer scope :pointer file :pointer discriminator :cuint] :pointer
+diBuilderCreateImportedModuleFromNamespace:    native 'LLVMDIBuilderCreateImportedModuleFromNamespace [builder :pointer scope :pointer ns :pointer file :pointer line :cuint] :pointer
+diBuilderCreateImportedModuleFromAlias:        native 'LLVMDIBuilderCreateImportedModuleFromAlias [builder :pointer scope :pointer importedEntity :pointer file :pointer line :cuint elements [:pointer] numElements :cuint] :pointer
+diBuilderCreateImportedModuleFromModule:       native 'LLVMDIBuilderCreateImportedModuleFromModule [builder :pointer scope :pointer m :pointer file :pointer line :cuint elements [:pointer] numElements :cuint] :pointer
+diBuilderCreateImportedDeclaration:            native 'LLVMDIBuilderCreateImportedDeclaration [builder :pointer scope :pointer decl :pointer file :pointer line :cuint name :string nameLen :csize elements [:pointer] numElements :cuint] :pointer
+diBuilderCreateDebugLocation:                  native 'LLVMDIBuilderCreateDebugLocation [ctx :pointer line :cuint column :cuint scope :pointer inlinedAt :pointer] :pointer
+diLocationGetLine:                             native 'LLVMDILocationGetLine [location :pointer] :cuint
+diLocationGetColumn:                           native 'LLVMDILocationGetColumn [location :pointer] :cuint
+diLocationGetScope:                            native 'LLVMDILocationGetScope [location :pointer] :pointer
+diLocationGetInlinedAt:                        native 'LLVMDILocationGetInlinedAt [location :pointer] :pointer
+diScopeGetFile:                                native 'LLVMDIScopeGetFile [scope :pointer] :pointer
+diFileGetDirectory:                            native 'LLVMDIFileGetDirectory [file :pointer 'len :cuint] :string
+diFileGetFilename:                             native 'LLVMDIFileGetFilename [file :pointer 'len :cuint] :string
+diFileGetSource:                               native 'LLVMDIFileGetSource [file :pointer 'len :cuint] :string
+diBuilderGetOrCreateTypeArray:                 native 'LLVMDIBuilderGetOrCreateTypeArray [builder :pointer data [:pointer] numElements :csize] :pointer
+diBuilderCreateSubroutineType:                 native 'LLVMDIBuilderCreateSubroutineType [builder :pointer file :pointer parameterTypes [:pointer] numParameterTypes :cuint flags :cint] :pointer
+diBuilderCreateMacro:                          native 'LLVMDIBuilderCreateMacro [builder :pointer parentMacroFile :pointer line :cuint recordType :cint name :string nameLen :csize value :string valueLen :csize] :pointer
+diBuilderCreateTempMacroFile:                  native 'LLVMDIBuilderCreateTempMacroFile [builder :pointer parentMacroFile :pointer line :cuint file :pointer] :pointer
+diBuilderCreateEnumerator:                     native 'LLVMDIBuilderCreateEnumerator [builder :pointer name :string nameLen :csize value :i64 isUnsigned :cint] :pointer
+diBuilderCreateEnumerationType:                native 'LLVMDIBuilderCreateEnumerationType [builder :pointer scope :pointer name :string nameLen :csize file :pointer lineNumber :cuint sizeInBits :u64 alignInBits :u32 elements [:pointer] numElements :cuint classTy :pointer] :pointer
+diBuilderCreateUnionType:                      native 'LLVMDIBuilderCreateUnionType [builder :pointer scope :pointer name :string nameLen :csize file :pointer lineNumber :cuint sizeInBits :u64 alignInBits :u32 flags :cint elements [:pointer] numElements :cuint runTimeLang :cuint uniqueId :string uniqueIdLen :csize] :pointer
+diBuilderCreateArrayType:                      native 'LLVMDIBuilderCreateArrayType [builder :pointer size :u64 alignInBits :u32 ty :pointer subscripts [:pointer] numSubscripts :cuint] :pointer
+diBuilderCreateVectorType:                     native 'LLVMDIBuilderCreateVectorType [builder :pointer size :u64 alignInBits :u32 ty :pointer subscripts [:pointer] numSubscripts :cuint] :pointer
+diBuilderCreateUnspecifiedType:                native 'LLVMDIBuilderCreateUnspecifiedType [builder :pointer name :string nameLen :csize] :pointer
+diBuilderCreateBasicType:                      native 'LLVMDIBuilderCreateBasicType [builder :pointer name :string nameLen :csize sizeInBits :u64 encoding :cuint flags :cint] :pointer
+diBuilderCreatePointerType:                    native 'LLVMDIBuilderCreatePointerType [builder :pointer pointeeTy :pointer sizeInBits :u64 alignInBits :u32 addressSpace :cuint name :string nameLen :csize] :pointer
+diBuilderCreateStructType:                     native 'LLVMDIBuilderCreateStructType [builder :pointer scope :pointer name :string nameLen :csize file :pointer lineNumber :cuint sizeInBits :u64 alignInBits :u32 flags :cint derivedFrom :pointer elements [:pointer] numElements :cuint runTimeLang :cuint vTableHolder :pointer uniqueId :string uniqueIdLen :csize] :pointer
+diBuilderCreateMemberType:                     native 'LLVMDIBuilderCreateMemberType [builder :pointer scope :pointer name :string nameLen :csize file :pointer lineNo :cuint sizeInBits :u64 alignInBits :u32 offsetInBits :u64 flags :cint ty :pointer] :pointer
+diBuilderCreateStaticMemberType:               native 'LLVMDIBuilderCreateStaticMemberType [builder :pointer scope :pointer name :string nameLen :csize file :pointer lineNumber :cuint type :pointer flags :cint constantVal :pointer alignInBits :u32] :pointer
+diBuilderCreateMemberPointerType:              native 'LLVMDIBuilderCreateMemberPointerType [builder :pointer pointeeType :pointer classType :pointer sizeInBits :u64 alignInBits :u32 flags :cint] :pointer
+diBuilderCreateObjCIVar:                       native 'LLVMDIBuilderCreateObjCIVar [builder :pointer name :string nameLen :csize file :pointer lineNo :cuint sizeInBits :u64 alignInBits :u32 offsetInBits :u64 flags :cint ty :pointer propertyNode :pointer] :pointer
+diBuilderCreateObjCProperty:                   native 'LLVMDIBuilderCreateObjCProperty [builder :pointer name :string nameLen :csize file :pointer lineNo :cuint getterName :string getterNameLen :csize setterName :string setterNameLen :csize propertyAttributes :cuint ty :pointer] :pointer
+diBuilderCreateObjectPointerType:              (major < 20)? [native 'LLVMDIBuilderCreateObjectPointerType [builder :pointer type :pointer] :pointer] [native 'LLVMDIBuilderCreateObjectPointerType [builder :pointer type :pointer implicit :cint] :pointer]
+diBuilderCreateQualifiedType:                  native 'LLVMDIBuilderCreateQualifiedType [builder :pointer tag :cuint type :pointer] :pointer
+diBuilderCreateReferenceType:                  native 'LLVMDIBuilderCreateReferenceType [builder :pointer tag :cuint type :pointer] :pointer
+diBuilderCreateNullPtrType:                    native 'LLVMDIBuilderCreateNullPtrType [builder :pointer] :pointer
+diBuilderCreateTypedef:                        native 'LLVMDIBuilderCreateTypedef [builder :pointer type :pointer name :string nameLen :csize file :pointer lineNo :cuint scope :pointer alignInBits :u32] :pointer
+diBuilderCreateInheritance:                    native 'LLVMDIBuilderCreateInheritance [builder :pointer ty :pointer baseTy :pointer baseOffset :u64 vBPtrOffset :u32 flags :cint] :pointer
+diBuilderCreateForwardDecl:                    native 'LLVMDIBuilderCreateForwardDecl [builder :pointer tag :cuint name :string nameLen :csize scope :pointer file :pointer line :cuint runtimeLang :cuint sizeInBits :u64 alignInBits :u32 uniqueIdentifier :string uniqueIdentifierLen :csize] :pointer
+diBuilderCreateReplaceableCompositeType:       native 'LLVMDIBuilderCreateReplaceableCompositeType [builder :pointer tag :cuint name :string nameLen :csize scope :pointer file :pointer line :cuint runtimeLang :cuint sizeInBits :u64 alignInBits :u32 flags :cint uniqueIdentifier :string uniqueIdentifierLen :csize] :pointer
+diBuilderCreateBitFieldMemberType:             native 'LLVMDIBuilderCreateBitFieldMemberType [builder :pointer scope :pointer name :string nameLen :csize file :pointer lineNumber :cuint sizeInBits :u64 offsetInBits :u64 storageOffsetInBits :u64 flags :cint type :pointer] :pointer
+diBuilderCreateClassType:                      native 'LLVMDIBuilderCreateClassType [builder :pointer scope :pointer name :string nameLen :csize file :pointer lineNumber :cuint sizeInBits :u64 alignInBits :u32 offsetInBits :u64 flags :cint derivedFrom :pointer elements [:pointer] numElements :cuint vTableHolder :pointer templateParamsNode :pointer uniqueIdentifier :string uniqueIdentifierLen :csize] :pointer
+diBuilderCreateArtificialType:                 native 'LLVMDIBuilderCreateArtificialType [builder :pointer type :pointer] :pointer
+diTypeGetName:                                 native 'LLVMDITypeGetName [dType :pointer 'length :csize] :string
+diTypeGetSizeInBits:                           native 'LLVMDITypeGetSizeInBits [dType :pointer] :u64
+diTypeGetOffsetInBits:                         native 'LLVMDITypeGetOffsetInBits [dType :pointer] :u64
+diTypeGetAlignInBits:                          native 'LLVMDITypeGetAlignInBits [dType :pointer] :u32
+diTypeGetLine:                                 native 'LLVMDITypeGetLine [dType :pointer] :cuint
+diTypeGetFlags:                                native 'LLVMDITypeGetFlags [dType :pointer] :cint
+diBuilderGetOrCreateSubrange:                  native 'LLVMDIBuilderGetOrCreateSubrange [builder :pointer lowerBound :i64 count :i64] :pointer
+diBuilderGetOrCreateArray:                     native 'LLVMDIBuilderGetOrCreateArray [builder :pointer data [:pointer] numElements :csize] :pointer
+diBuilderCreateExpression:                     native 'LLVMDIBuilderCreateExpression [builder :pointer addr [:u64] length :csize] :pointer
+diBuilderCreateConstantValueExpression:        native 'LLVMDIBuilderCreateConstantValueExpression [builder :pointer value :u64] :pointer
+diBuilderCreateGlobalVariableExpression:       native 'LLVMDIBuilderCreateGlobalVariableExpression [builder :pointer scope :pointer name :string nameLen :csize linkage :string linkLen :csize file :pointer lineNo :cuint ty :pointer localToUnit :cint expr :pointer decl :pointer alignInBits :u32] :pointer
+getDINodeTag:                                  native 'LLVMGetDINodeTag [md :pointer] :u16
+diGlobalVariableExpressionGetVariable:         native 'LLVMDIGlobalVariableExpressionGetVariable [gve :pointer] :pointer
+diGlobalVariableExpressionGetExpression:       native 'LLVMDIGlobalVariableExpressionGetExpression [gve :pointer] :pointer
+diVariableGetFile:                             native 'LLVMDIVariableGetFile [var :pointer] :pointer
+diVariableGetScope:                            native 'LLVMDIVariableGetScope [var :pointer] :pointer
+diVariableGetLine:                             native 'LLVMDIVariableGetLine [var :pointer] :cuint
+temporaryMDNode:                               native 'LLVMTemporaryMDNode [ctx :pointer data [:pointer] numElements :csize] :pointer
+disposeTemporaryMDNode:                        native 'LLVMDisposeTemporaryMDNode [tempNode :pointer] :nothing
+metadataReplaceAllUsesWith:                    native 'LLVMMetadataReplaceAllUsesWith [tempTargetMetadata :pointer replacement :pointer] :nothing
+diBuilderCreateTempGlobalVariableFwdDecl:      native 'LLVMDIBuilderCreateTempGlobalVariableFwdDecl [builder :pointer scope :pointer name :string nameLen :csize linkage :string lnkLen :csize file :pointer lineNo :cuint ty :pointer localToUnit :cint decl :pointer alignInBits :u32] :pointer
+diBuilderInsertDeclareBefore:                  native 'LLVMDIBuilderInsertDeclareBefore [builder :pointer storage :pointer varInfo :pointer expr :pointer debugLoc :pointer instr :pointer] :pointer
+diBuilderInsertDeclareAtEnd:                   native 'LLVMDIBuilderInsertDeclareAtEnd [builder :pointer storage :pointer varInfo :pointer expr :pointer debugLoc :pointer block :pointer] :pointer
+diBuilderInsertDbgValueBefore:                 native 'LLVMDIBuilderInsertDbgValueBefore [builder :pointer val :pointer varInfo :pointer expr :pointer debugLoc :pointer instr :pointer] :pointer
+diBuilderInsertDbgValueAtEnd:                  native 'LLVMDIBuilderInsertDbgValueAtEnd [builder :pointer val :pointer varInfo :pointer expr :pointer debugLoc :pointer block :pointer] :pointer
+diBuilderCreateAutoVariable:                   native 'LLVMDIBuilderCreateAutoVariable [builder :pointer scope :pointer name :string nameLen :csize file :pointer lineNo :cuint ty :pointer alwaysPreserve :cint flags :cint alignInBits :u32] :pointer
+diBuilderCreateParameterVariable:              native 'LLVMDIBuilderCreateParameterVariable [builder :pointer scope :pointer name :string nameLen :csize argNo :cuint file :pointer lineNo :cuint ty :pointer alwaysPreserve :cint flags :cint] :pointer
+getSubprogram:                                 native 'LLVMGetSubprogram [func :pointer] :pointer
+setSubprogram:                                 native 'LLVMSetSubprogram [func :pointer sp :pointer] :nothing
+diSubprogramGetLine:                           native 'LLVMDISubprogramGetLine [subprogram :pointer] :cuint
+instructionGetDebugLoc:                        native 'LLVMInstructionGetDebugLoc [inst :pointer] :pointer
+instructionSetDebugLoc:                        native 'LLVMInstructionSetDebugLoc [inst :pointer loc :pointer] :nothing
+getMetadataKind:                               native 'LLVMGetMetadataKind [metadata :pointer] :cuint
+diBuilderInsertDeclareRecordBefore:            native 'LLVMDIBuilderInsertDeclareRecordBefore [builder :pointer storage :pointer varInfo :pointer expr :pointer debugLoc :pointer instr :pointer] :pointer
+diBuilderInsertDeclareRecordAtEnd:             native 'LLVMDIBuilderInsertDeclareRecordAtEnd [builder :pointer storage :pointer varInfo :pointer expr :pointer debugLoc :pointer block :pointer] :pointer
+diBuilderInsertDbgValueRecordBefore:           native 'LLVMDIBuilderInsertDbgValueRecordBefore [builder :pointer val :pointer varInfo :pointer expr :pointer debugLoc :pointer instr :pointer] :pointer
+diBuilderInsertDbgValueRecordAtEnd:            native 'LLVMDIBuilderInsertDbgValueRecordAtEnd [builder :pointer val :pointer varInfo :pointer expr :pointer debugLoc :pointer block :pointer] :pointer
+diBuilderCreateLabel:                          native 'LLVMDIBuilderCreateLabel [builder :pointer context :pointer name :string nameLen :csize file :pointer lineNo :cuint alwaysPreserve :cint] :pointer
+diBuilderInsertLabelBefore:                    native 'LLVMDIBuilderInsertLabelBefore [builder :pointer labelInfo :pointer location :pointer insertBefore :pointer] :pointer
+diBuilderInsertLabelAtEnd:                     native 'LLVMDIBuilderInsertLabelAtEnd [builder :pointer labelInfo :pointer location :pointer insertAtEnd :pointer] :pointer
+diBuilderCreateEnumeratorOfArbitraryPrecision: native 'LLVMDIBuilderCreateEnumeratorOfArbitraryPrecision [builder :pointer name :string nameLen :csize sizeInBits :u64 words [:u64] isUnsigned :cint] :pointer
+diBuilderCreateSetType:                        native 'LLVMDIBuilderCreateSetType [builder :pointer scope :pointer name :string nameLen :csize file :pointer lineNumber :cuint sizeInBits :u64 alignInBits :u32 baseTy :pointer] :pointer
+diBuilderCreateSubrangeType:                   native 'LLVMDIBuilderCreateSubrangeType [builder :pointer scope :pointer name :string nameLen :csize lineNo :cuint file :pointer sizeInBits :u64 alignInBits :u32 flags :cint baseTy :pointer lowerBound :pointer upperBound :pointer stride :pointer bias :pointer] :pointer
+diBuilderCreateDynamicArrayType:               native 'LLVMDIBuilderCreateDynamicArrayType [builder :pointer scope :pointer name :string nameLen :csize lineNo :cuint file :pointer size :u64 alignInBits :u32 ty :pointer subscripts [:pointer] numSubscripts :cuint dataLocation :pointer associated :pointer allocated :pointer rank :pointer bitStride :pointer] :pointer
+replaceArrays:                                 native 'LLVMReplaceArrays [builder :pointer 't :pointer elements [:pointer] numElements :cuint] :nothing
+diSubprogramReplaceType:                       native 'LLVMDISubprogramReplaceType [subprogram :pointer subroutineType :pointer] :nothing
+diBuilderCreateFileWithChecksum:               native 'LLVMDIBuilderCreateFileWithChecksum [builder :pointer filename :string filenameLen :csize directory :string directoryLen :csize checksumKind :cint checksum :string checksumLen :csize source :string sourceLen :csize] :pointer
+
+;---------------------------
+; Disassembler.h
+;---------------------------
+
+createDisasm:            native 'LLVMCreateDisasm [tripleName :string disInfo :pointer tagType :cint getOpInfo :pointer symbolLookUp :pointer] :pointer
+createDisasmCPU:         native 'LLVMCreateDisasmCPU [triple :string cpu :string disInfo :pointer tagType :cint getOpInfo :pointer symbolLookUp :pointer] :pointer
+createDisasmCPUFeatures: native 'LLVMCreateDisasmCPUFeatures [triple :string cpu :string features :string disInfo :pointer tagType :cint getOpInfo :pointer symbolLookUp :pointer] :pointer
+setDisasmOptions:        native 'LLVMSetDisasmOptions [dc :pointer options :u64] :cint
+disasmDispose:           native 'LLVMDisasmDispose [dc :pointer] :nothing
+disasmInstruction:       native 'LLVMDisasmInstruction [dc :pointer bytes :pointer bytesSize :u64 pc :u64 outString :pointer outStringSize :csize] :csize
+
+;---------------------------
+; Error.h
+;---------------------------
+
+getErrorTypeId:       native 'LLVMGetErrorTypeId [err :pointer] :pointer
+consumeError:         native 'LLVMConsumeError [err :pointer] :nothing
+getErrorMessage:      native 'LLVMGetErrorMessage [err :pointer] :pointer
+disposeErrorMessage:  native 'LLVMDisposeErrorMessage [errMsg :pointer] :nothing
+getStringErrorTypeId: native 'LLVMGetStringErrorTypeId [] :pointer
+createStringError:    native 'LLVMCreateStringError [errMsg :string] :pointer
+cantFail:             native 'LLVMCantFail [err :pointer] :nothing
+
+;---------------------------
+; /private/tmp/claude-501/-Users-drkameleon-Developer-open-arturo-lang-arturo/924d1f74-3e98-4b46-8cb4-dbb9244a2de4/scratchpad/hdr/23.1.7/llvm/Config/Targets.def
+;---------------------------
+
+initializeAArch64TargetInfo:     native 'LLVMInitializeAArch64TargetInfo [] :nothing
+initializeAMDGPUTargetInfo:      native 'LLVMInitializeAMDGPUTargetInfo [] :nothing
+initializeARMTargetInfo:         native 'LLVMInitializeARMTargetInfo [] :nothing
+initializeAVRTargetInfo:         native 'LLVMInitializeAVRTargetInfo [] :nothing
+initializeBPFTargetInfo:         native 'LLVMInitializeBPFTargetInfo [] :nothing
+initializeHexagonTargetInfo:     native 'LLVMInitializeHexagonTargetInfo [] :nothing
+initializeLanaiTargetInfo:       native 'LLVMInitializeLanaiTargetInfo [] :nothing
+initializeLoongArchTargetInfo:   native 'LLVMInitializeLoongArchTargetInfo [] :nothing
+initializeMipsTargetInfo:        native 'LLVMInitializeMipsTargetInfo [] :nothing
+initializeMSP430TargetInfo:      native 'LLVMInitializeMSP430TargetInfo [] :nothing
+initializeNVPTXTargetInfo:       native 'LLVMInitializeNVPTXTargetInfo [] :nothing
+initializePowerPCTargetInfo:     native 'LLVMInitializePowerPCTargetInfo [] :nothing
+initializeRISCVTargetInfo:       native 'LLVMInitializeRISCVTargetInfo [] :nothing
+initializeSparcTargetInfo:       native 'LLVMInitializeSparcTargetInfo [] :nothing
+initializeSPIRVTargetInfo:       native 'LLVMInitializeSPIRVTargetInfo [] :nothing
+initializeSystemZTargetInfo:     native 'LLVMInitializeSystemZTargetInfo [] :nothing
+initializeVETargetInfo:          native 'LLVMInitializeVETargetInfo [] :nothing
+initializeWebAssemblyTargetInfo: native 'LLVMInitializeWebAssemblyTargetInfo [] :nothing
+initializeX86TargetInfo:         native 'LLVMInitializeX86TargetInfo [] :nothing
+initializeXCoreTargetInfo:       native 'LLVMInitializeXCoreTargetInfo [] :nothing
+initializeAArch64Target:         native 'LLVMInitializeAArch64Target [] :nothing
+initializeAMDGPUTarget:          native 'LLVMInitializeAMDGPUTarget [] :nothing
+initializeARMTarget:             native 'LLVMInitializeARMTarget [] :nothing
+initializeAVRTarget:             native 'LLVMInitializeAVRTarget [] :nothing
+initializeBPFTarget:             native 'LLVMInitializeBPFTarget [] :nothing
+initializeHexagonTarget:         native 'LLVMInitializeHexagonTarget [] :nothing
+initializeLanaiTarget:           native 'LLVMInitializeLanaiTarget [] :nothing
+initializeLoongArchTarget:       native 'LLVMInitializeLoongArchTarget [] :nothing
+initializeMipsTarget:            native 'LLVMInitializeMipsTarget [] :nothing
+initializeMSP430Target:          native 'LLVMInitializeMSP430Target [] :nothing
+initializeNVPTXTarget:           native 'LLVMInitializeNVPTXTarget [] :nothing
+initializePowerPCTarget:         native 'LLVMInitializePowerPCTarget [] :nothing
+initializeRISCVTarget:           native 'LLVMInitializeRISCVTarget [] :nothing
+initializeSparcTarget:           native 'LLVMInitializeSparcTarget [] :nothing
+initializeSPIRVTarget:           native 'LLVMInitializeSPIRVTarget [] :nothing
+initializeSystemZTarget:         native 'LLVMInitializeSystemZTarget [] :nothing
+initializeVETarget:              native 'LLVMInitializeVETarget [] :nothing
+initializeWebAssemblyTarget:     native 'LLVMInitializeWebAssemblyTarget [] :nothing
+initializeX86Target:             native 'LLVMInitializeX86Target [] :nothing
+initializeXCoreTarget:           native 'LLVMInitializeXCoreTarget [] :nothing
+initializeAArch64TargetMC:       native 'LLVMInitializeAArch64TargetMC [] :nothing
+initializeAMDGPUTargetMC:        native 'LLVMInitializeAMDGPUTargetMC [] :nothing
+initializeARMTargetMC:           native 'LLVMInitializeARMTargetMC [] :nothing
+initializeAVRTargetMC:           native 'LLVMInitializeAVRTargetMC [] :nothing
+initializeBPFTargetMC:           native 'LLVMInitializeBPFTargetMC [] :nothing
+initializeHexagonTargetMC:       native 'LLVMInitializeHexagonTargetMC [] :nothing
+initializeLanaiTargetMC:         native 'LLVMInitializeLanaiTargetMC [] :nothing
+initializeLoongArchTargetMC:     native 'LLVMInitializeLoongArchTargetMC [] :nothing
+initializeMipsTargetMC:          native 'LLVMInitializeMipsTargetMC [] :nothing
+initializeMSP430TargetMC:        native 'LLVMInitializeMSP430TargetMC [] :nothing
+initializeNVPTXTargetMC:         native 'LLVMInitializeNVPTXTargetMC [] :nothing
+initializePowerPCTargetMC:       native 'LLVMInitializePowerPCTargetMC [] :nothing
+initializeRISCVTargetMC:         native 'LLVMInitializeRISCVTargetMC [] :nothing
+initializeSparcTargetMC:         native 'LLVMInitializeSparcTargetMC [] :nothing
+initializeSPIRVTargetMC:         native 'LLVMInitializeSPIRVTargetMC [] :nothing
+initializeSystemZTargetMC:       native 'LLVMInitializeSystemZTargetMC [] :nothing
+initializeVETargetMC:            native 'LLVMInitializeVETargetMC [] :nothing
+initializeWebAssemblyTargetMC:   native 'LLVMInitializeWebAssemblyTargetMC [] :nothing
+initializeX86TargetMC:           native 'LLVMInitializeX86TargetMC [] :nothing
+initializeXCoreTargetMC:         native 'LLVMInitializeXCoreTargetMC [] :nothing
+
+;---------------------------
+; /private/tmp/claude-501/-Users-drkameleon-Developer-open-arturo-lang-arturo/924d1f74-3e98-4b46-8cb4-dbb9244a2de4/scratchpad/hdr/23.1.7/llvm/Config/AsmPrinters.def
+;---------------------------
+
+initializeAArch64AsmPrinter:     native 'LLVMInitializeAArch64AsmPrinter [] :nothing
+initializeAMDGPUAsmPrinter:      native 'LLVMInitializeAMDGPUAsmPrinter [] :nothing
+initializeARMAsmPrinter:         native 'LLVMInitializeARMAsmPrinter [] :nothing
+initializeAVRAsmPrinter:         native 'LLVMInitializeAVRAsmPrinter [] :nothing
+initializeBPFAsmPrinter:         native 'LLVMInitializeBPFAsmPrinter [] :nothing
+initializeHexagonAsmPrinter:     native 'LLVMInitializeHexagonAsmPrinter [] :nothing
+initializeLanaiAsmPrinter:       native 'LLVMInitializeLanaiAsmPrinter [] :nothing
+initializeLoongArchAsmPrinter:   native 'LLVMInitializeLoongArchAsmPrinter [] :nothing
+initializeMipsAsmPrinter:        native 'LLVMInitializeMipsAsmPrinter [] :nothing
+initializeMSP430AsmPrinter:      native 'LLVMInitializeMSP430AsmPrinter [] :nothing
+initializeNVPTXAsmPrinter:       native 'LLVMInitializeNVPTXAsmPrinter [] :nothing
+initializePowerPCAsmPrinter:     native 'LLVMInitializePowerPCAsmPrinter [] :nothing
+initializeRISCVAsmPrinter:       native 'LLVMInitializeRISCVAsmPrinter [] :nothing
+initializeSparcAsmPrinter:       native 'LLVMInitializeSparcAsmPrinter [] :nothing
+initializeSPIRVAsmPrinter:       native 'LLVMInitializeSPIRVAsmPrinter [] :nothing
+initializeSystemZAsmPrinter:     native 'LLVMInitializeSystemZAsmPrinter [] :nothing
+initializeVEAsmPrinter:          native 'LLVMInitializeVEAsmPrinter [] :nothing
+initializeWebAssemblyAsmPrinter: native 'LLVMInitializeWebAssemblyAsmPrinter [] :nothing
+initializeX86AsmPrinter:         native 'LLVMInitializeX86AsmPrinter [] :nothing
+initializeXCoreAsmPrinter:       native 'LLVMInitializeXCoreAsmPrinter [] :nothing
+
+;---------------------------
+; /private/tmp/claude-501/-Users-drkameleon-Developer-open-arturo-lang-arturo/924d1f74-3e98-4b46-8cb4-dbb9244a2de4/scratchpad/hdr/23.1.7/llvm/Config/AsmParsers.def
+;---------------------------
+
+initializeAArch64AsmParser:     native 'LLVMInitializeAArch64AsmParser [] :nothing
+initializeAMDGPUAsmParser:      native 'LLVMInitializeAMDGPUAsmParser [] :nothing
+initializeARMAsmParser:         native 'LLVMInitializeARMAsmParser [] :nothing
+initializeAVRAsmParser:         native 'LLVMInitializeAVRAsmParser [] :nothing
+initializeBPFAsmParser:         native 'LLVMInitializeBPFAsmParser [] :nothing
+initializeHexagonAsmParser:     native 'LLVMInitializeHexagonAsmParser [] :nothing
+initializeLanaiAsmParser:       native 'LLVMInitializeLanaiAsmParser [] :nothing
+initializeLoongArchAsmParser:   native 'LLVMInitializeLoongArchAsmParser [] :nothing
+initializeMipsAsmParser:        native 'LLVMInitializeMipsAsmParser [] :nothing
+initializeMSP430AsmParser:      native 'LLVMInitializeMSP430AsmParser [] :nothing
+initializePowerPCAsmParser:     native 'LLVMInitializePowerPCAsmParser [] :nothing
+initializeRISCVAsmParser:       native 'LLVMInitializeRISCVAsmParser [] :nothing
+initializeSparcAsmParser:       native 'LLVMInitializeSparcAsmParser [] :nothing
+initializeSystemZAsmParser:     native 'LLVMInitializeSystemZAsmParser [] :nothing
+initializeVEAsmParser:          native 'LLVMInitializeVEAsmParser [] :nothing
+initializeWebAssemblyAsmParser: native 'LLVMInitializeWebAssemblyAsmParser [] :nothing
+initializeX86AsmParser:         native 'LLVMInitializeX86AsmParser [] :nothing
+
+;---------------------------
+; /private/tmp/claude-501/-Users-drkameleon-Developer-open-arturo-lang-arturo/924d1f74-3e98-4b46-8cb4-dbb9244a2de4/scratchpad/hdr/23.1.7/llvm/Config/Disassemblers.def
+;---------------------------
+
+initializeAArch64Disassembler:     native 'LLVMInitializeAArch64Disassembler [] :nothing
+initializeAMDGPUDisassembler:      native 'LLVMInitializeAMDGPUDisassembler [] :nothing
+initializeARMDisassembler:         native 'LLVMInitializeARMDisassembler [] :nothing
+initializeAVRDisassembler:         native 'LLVMInitializeAVRDisassembler [] :nothing
+initializeBPFDisassembler:         native 'LLVMInitializeBPFDisassembler [] :nothing
+initializeHexagonDisassembler:     native 'LLVMInitializeHexagonDisassembler [] :nothing
+initializeLanaiDisassembler:       native 'LLVMInitializeLanaiDisassembler [] :nothing
+initializeLoongArchDisassembler:   native 'LLVMInitializeLoongArchDisassembler [] :nothing
+initializeMipsDisassembler:        native 'LLVMInitializeMipsDisassembler [] :nothing
+initializeMSP430Disassembler:      native 'LLVMInitializeMSP430Disassembler [] :nothing
+initializePowerPCDisassembler:     native 'LLVMInitializePowerPCDisassembler [] :nothing
+initializeRISCVDisassembler:       native 'LLVMInitializeRISCVDisassembler [] :nothing
+initializeSparcDisassembler:       native 'LLVMInitializeSparcDisassembler [] :nothing
+initializeSystemZDisassembler:     native 'LLVMInitializeSystemZDisassembler [] :nothing
+initializeVEDisassembler:          native 'LLVMInitializeVEDisassembler [] :nothing
+initializeWebAssemblyDisassembler: native 'LLVMInitializeWebAssemblyDisassembler [] :nothing
+initializeX86Disassembler:         native 'LLVMInitializeX86Disassembler [] :nothing
+initializeXCoreDisassembler:       native 'LLVMInitializeXCoreDisassembler [] :nothing
+
+;---------------------------
+; Target.h
+;---------------------------
+
+getModuleDataLayout:        native 'LLVMGetModuleDataLayout [m :pointer] :pointer
+setModuleDataLayout:        native 'LLVMSetModuleDataLayout [m :pointer dl :pointer] :nothing
+createTargetData:           native 'LLVMCreateTargetData [stringRep :string] :pointer
+disposeTargetData:          native 'LLVMDisposeTargetData [td :pointer] :nothing
+addTargetLibraryInfo:       native 'LLVMAddTargetLibraryInfo [tli :pointer pm :pointer] :nothing
+copyStringRepOfTargetData:  native 'LLVMCopyStringRepOfTargetData [td :pointer] :pointer
+byteOrder:                  native 'LLVMByteOrder [td :pointer] :cint
+pointerSize:                native 'LLVMPointerSize [td :pointer] :cuint
+pointerSizeForAS:           native 'LLVMPointerSizeForAS [td :pointer as :cuint] :cuint
+intPtrType:                 native 'LLVMIntPtrType [td :pointer] :pointer
+intPtrTypeForAS:            native 'LLVMIntPtrTypeForAS [td :pointer as :cuint] :pointer
+intPtrTypeInContext:        native 'LLVMIntPtrTypeInContext [c :pointer td :pointer] :pointer
+intPtrTypeForASInContext:   native 'LLVMIntPtrTypeForASInContext [c :pointer td :pointer as :cuint] :pointer
+sizeOfTypeInBits:           native 'LLVMSizeOfTypeInBits [td :pointer ty :pointer] :u64
+storeSizeOfType:            native 'LLVMStoreSizeOfType [td :pointer ty :pointer] :u64
+abiSizeOfType:              native 'LLVMABISizeOfType [td :pointer ty :pointer] :u64
+abiAlignmentOfType:         native 'LLVMABIAlignmentOfType [td :pointer ty :pointer] :cuint
+callFrameAlignmentOfType:   native 'LLVMCallFrameAlignmentOfType [td :pointer ty :pointer] :cuint
+preferredAlignmentOfType:   native 'LLVMPreferredAlignmentOfType [td :pointer ty :pointer] :cuint
+preferredAlignmentOfGlobal: native 'LLVMPreferredAlignmentOfGlobal [td :pointer globalVar :pointer] :cuint
+elementAtOffset:            native 'LLVMElementAtOffset [td :pointer structTy :pointer offset :u64] :cuint
+offsetOfElement:            native 'LLVMOffsetOfElement [td :pointer structTy :pointer element :cuint] :u64
+
+;---------------------------
+; TargetMachine.h
+;---------------------------
+
+getFirstTarget:                         native 'LLVMGetFirstTarget [] :pointer
+getNextTarget:                          native 'LLVMGetNextTarget [t :pointer] :pointer
+getTargetFromName:                      native 'LLVMGetTargetFromName [name :string] :pointer
+getTargetFromTriple:                    native 'LLVMGetTargetFromTriple [triple :string 't :pointer 'errorMessage :pointer] :cint
+getTargetName:                          native 'LLVMGetTargetName [t :pointer] :string
+getTargetDescription:                   native 'LLVMGetTargetDescription [t :pointer] :string
+targetHasJIT:                           native 'LLVMTargetHasJIT [t :pointer] :cint
+targetHasTargetMachine:                 native 'LLVMTargetHasTargetMachine [t :pointer] :cint
+targetHasAsmBackend:                    native 'LLVMTargetHasAsmBackend [t :pointer] :cint
+createTargetMachineOptions:             native 'LLVMCreateTargetMachineOptions [] :pointer
+disposeTargetMachineOptions:            native 'LLVMDisposeTargetMachineOptions [options :pointer] :nothing
+targetMachineOptionsSetCPU:             native 'LLVMTargetMachineOptionsSetCPU [options :pointer cpu :string] :nothing
+targetMachineOptionsSetFeatures:        native 'LLVMTargetMachineOptionsSetFeatures [options :pointer features :string] :nothing
+targetMachineOptionsSetABI:             native 'LLVMTargetMachineOptionsSetABI [options :pointer abi :string] :nothing
+targetMachineOptionsSetCodeGenOptLevel: native 'LLVMTargetMachineOptionsSetCodeGenOptLevel [options :pointer level :cint] :nothing
+targetMachineOptionsSetRelocMode:       native 'LLVMTargetMachineOptionsSetRelocMode [options :pointer reloc :cint] :nothing
+targetMachineOptionsSetCodeModel:       native 'LLVMTargetMachineOptionsSetCodeModel [options :pointer codeModel :cint] :nothing
+createTargetMachineWithOptions:         native 'LLVMCreateTargetMachineWithOptions [t :pointer triple :string options :pointer] :pointer
+createTargetMachine:                    native 'LLVMCreateTargetMachine [t :pointer triple :string cpu :string features :string level :cint reloc :cint codeModel :cint] :pointer
+disposeTargetMachine:                   native 'LLVMDisposeTargetMachine [t :pointer] :nothing
+getTargetMachineTarget:                 native 'LLVMGetTargetMachineTarget [t :pointer] :pointer
+getTargetMachineTriple:                 native 'LLVMGetTargetMachineTriple [t :pointer] :pointer
+getTargetMachineCPU:                    native 'LLVMGetTargetMachineCPU [t :pointer] :pointer
+getTargetMachineFeatureString:          native 'LLVMGetTargetMachineFeatureString [t :pointer] :pointer
+createTargetDataLayout:                 native 'LLVMCreateTargetDataLayout [t :pointer] :pointer
+setTargetMachineAsmVerbosity:           native 'LLVMSetTargetMachineAsmVerbosity [t :pointer verboseAsm :cint] :nothing
+setTargetMachineFastISel:               native 'LLVMSetTargetMachineFastISel [t :pointer enable :cint] :nothing
+setTargetMachineGlobalISel:             native 'LLVMSetTargetMachineGlobalISel [t :pointer enable :cint] :nothing
+setTargetMachineGlobalISelAbort:        native 'LLVMSetTargetMachineGlobalISelAbort [t :pointer mode :cint] :nothing
+setTargetMachineMachineOutliner:        native 'LLVMSetTargetMachineMachineOutliner [t :pointer enable :cint] :nothing
+targetMachineEmitToFile:                native 'LLVMTargetMachineEmitToFile [t :pointer m :pointer filename :string codegen :cint 'errorMessage :pointer] :cint
+targetMachineEmitToMemoryBuffer:        native 'LLVMTargetMachineEmitToMemoryBuffer [t :pointer m :pointer codegen :cint 'errorMessage :pointer 'outMemBuf :pointer] :cint
+getDefaultTargetTriple:                 native 'LLVMGetDefaultTargetTriple [] :pointer
+normalizeTargetTriple:                  native 'LLVMNormalizeTargetTriple [triple :string] :pointer
+getHostCPUName:                         native 'LLVMGetHostCPUName [] :pointer
+getHostCPUFeatures:                     native 'LLVMGetHostCPUFeatures [] :pointer
+addAnalysisPasses:                      native 'LLVMAddAnalysisPasses [t :pointer pm :pointer] :nothing
+
+;---------------------------
+; ExecutionEngine.h
+;---------------------------
+
+linkInMCJIT:                     native 'LLVMLinkInMCJIT [] :nothing
+linkInInterpreter:               native 'LLVMLinkInInterpreter [] :nothing
+createGenericValueOfInt:         native 'LLVMCreateGenericValueOfInt [ty :pointer n :u64 isSigned :cint] :pointer
+createGenericValueOfPointer:     native 'LLVMCreateGenericValueOfPointer [p :pointer] :pointer
+createGenericValueOfFloat:       native 'LLVMCreateGenericValueOfFloat [ty :pointer n :f64] :pointer
+genericValueIntWidth:            native 'LLVMGenericValueIntWidth [genValRef :pointer] :cuint
+genericValueToInt:               native 'LLVMGenericValueToInt [genVal :pointer isSigned :cint] :u64
+genericValueToPointer:           native 'LLVMGenericValueToPointer [genVal :pointer] :pointer
+genericValueToFloat:             native 'LLVMGenericValueToFloat [tyRef :pointer genVal :pointer] :f64
+disposeGenericValue:             native 'LLVMDisposeGenericValue [genVal :pointer] :nothing
+createExecutionEngineForModule:  native 'LLVMCreateExecutionEngineForModule ['outEE :pointer m :pointer 'outError :pointer] :cint
+createInterpreterForModule:      native 'LLVMCreateInterpreterForModule ['outInterp :pointer m :pointer 'outError :pointer] :cint
+createJITCompilerForModule:      native 'LLVMCreateJITCompilerForModule ['outJIT :pointer m :pointer optLevel :cuint 'outError :pointer] :cint
+initializeMCJITCompilerOptions:  native 'LLVMInitializeMCJITCompilerOptions [options :pointer sizeOfOptions :csize] :nothing
+createMCJITCompilerForModule:    native 'LLVMCreateMCJITCompilerForModule ['outJIT :pointer m :pointer options :pointer sizeOfOptions :csize 'outError :pointer] :cint
+disposeExecutionEngine:          native 'LLVMDisposeExecutionEngine [ee :pointer] :nothing
+runStaticConstructors:           native 'LLVMRunStaticConstructors [ee :pointer] :nothing
+runStaticDestructors:            native 'LLVMRunStaticDestructors [ee :pointer] :nothing
+runFunctionAsMain:               native 'LLVMRunFunctionAsMain [ee :pointer f :pointer argC :cuint argV [:string] envP [:string]] :cint
+runFunction:                     native 'LLVMRunFunction [ee :pointer f :pointer numArgs :cuint args [:pointer]] :pointer
+freeMachineCodeForFunction:      native 'LLVMFreeMachineCodeForFunction [ee :pointer f :pointer] :nothing
+addModule:                       native 'LLVMAddModule [ee :pointer m :pointer] :nothing
+removeModule:                    native 'LLVMRemoveModule [ee :pointer m :pointer 'outMod :pointer 'outError :pointer] :cint
+findFunction:                    native 'LLVMFindFunction [ee :pointer name :string 'outFn :pointer] :cint
+recompileAndRelinkFunction:      native 'LLVMRecompileAndRelinkFunction [ee :pointer fn :pointer] :pointer
+getExecutionEngineTargetData:    native 'LLVMGetExecutionEngineTargetData [ee :pointer] :pointer
+getExecutionEngineTargetMachine: native 'LLVMGetExecutionEngineTargetMachine [ee :pointer] :pointer
+addGlobalMapping:                native 'LLVMAddGlobalMapping [ee :pointer global :pointer addr :pointer] :nothing
+getPointerToGlobal:              native 'LLVMGetPointerToGlobal [ee :pointer global :pointer] :pointer
+getGlobalValueAddress:           native 'LLVMGetGlobalValueAddress [ee :pointer name :string] :u64
+getFunctionAddress:              native 'LLVMGetFunctionAddress [ee :pointer name :string] :u64
+executionEngineGetErrMsg:        native 'LLVMExecutionEngineGetErrMsg [ee :pointer 'outError :pointer] :cint
+createSimpleMCJITMemoryManager:  native 'LLVMCreateSimpleMCJITMemoryManager [opaque :pointer allocateCodeSection :pointer allocateDataSection :pointer finalizeMemory :pointer destroy :pointer] :pointer
+disposeMCJITMemoryManager:       native 'LLVMDisposeMCJITMemoryManager [mm :pointer] :nothing
+createGDBRegistrationListener:   native 'LLVMCreateGDBRegistrationListener [] :pointer
+createIntelJITEventListener:     native 'LLVMCreateIntelJITEventListener [] :pointer
+createOProfileJITEventListener:  native 'LLVMCreateOProfileJITEventListener [] :pointer
+createPerfJITEventListener:      native 'LLVMCreatePerfJITEventListener [] :pointer
+
+;---------------------------
+; IRReader.h
+;---------------------------
+
+parseIRInContext:  native 'LLVMParseIRInContext [contextRef :pointer memBuf :pointer 'outM :pointer 'outMessage :pointer] :cint
+parseIRInContext2: native 'LLVMParseIRInContext2 [contextRef :pointer memBuf :pointer 'outM :pointer 'outMessage :pointer] :cint
+
+;---------------------------
+; Linker.h
+;---------------------------
+
+linkModules2: native 'LLVMLinkModules2 [dest :pointer src :pointer] :cint
+
+;---------------------------
+; Orc.h
+;---------------------------
+
+orcExecutionSessionSetErrorReporter:                   native 'LLVMOrcExecutionSessionSetErrorReporter [es :pointer reportError :pointer ctx :pointer] :nothing
+orcExecutionSessionGetSymbolStringPool:                native 'LLVMOrcExecutionSessionGetSymbolStringPool [es :pointer] :pointer
+orcSymbolStringPoolClearDeadEntries:                   native 'LLVMOrcSymbolStringPoolClearDeadEntries [ssp :pointer] :nothing
+orcExecutionSessionIntern:                             native 'LLVMOrcExecutionSessionIntern [es :pointer name :string] :pointer
+orcExecutionSessionLookup:                             native 'LLVMOrcExecutionSessionLookup [es :pointer k :cint searchOrder :pointer searchOrderSize :csize symbols :pointer symbolsSize :csize handleResult :pointer ctx :pointer] :nothing
+orcRetainSymbolStringPoolEntry:                        native 'LLVMOrcRetainSymbolStringPoolEntry [s :pointer] :nothing
+orcReleaseSymbolStringPoolEntry:                       native 'LLVMOrcReleaseSymbolStringPoolEntry [s :pointer] :nothing
+orcSymbolStringPoolEntryStr:                           native 'LLVMOrcSymbolStringPoolEntryStr [s :pointer] :string
+orcReleaseResourceTracker:                             native 'LLVMOrcReleaseResourceTracker [rt :pointer] :nothing
+orcResourceTrackerTransferTo:                          native 'LLVMOrcResourceTrackerTransferTo [srcRT :pointer dstRT :pointer] :nothing
+orcResourceTrackerRemove:                              native 'LLVMOrcResourceTrackerRemove [rt :pointer] :pointer
+orcDisposeDefinitionGenerator:                         native 'LLVMOrcDisposeDefinitionGenerator [dg :pointer] :nothing
+orcDisposeMaterializationUnit:                         native 'LLVMOrcDisposeMaterializationUnit [mu :pointer] :nothing
+orcCreateCustomMaterializationUnit:                    native 'LLVMOrcCreateCustomMaterializationUnit [name :string ctx :pointer syms :pointer numSyms :csize initSym :pointer materialize :pointer discard :pointer destroy :pointer] :pointer
+orcAbsoluteSymbols:                                    native 'LLVMOrcAbsoluteSymbols [syms :pointer numPairs :csize] :pointer
+orcLazyReexports:                                      native 'LLVMOrcLazyReexports [lctm :pointer ism :pointer sourceRef :pointer callableAliases :pointer numPairs :csize] :pointer
+orcDisposeMaterializationResponsibility:               native 'LLVMOrcDisposeMaterializationResponsibility [mr :pointer] :nothing
+orcMaterializationResponsibilityGetTargetDylib:        native 'LLVMOrcMaterializationResponsibilityGetTargetDylib [mr :pointer] :pointer
+orcMaterializationResponsibilityGetExecutionSession:   native 'LLVMOrcMaterializationResponsibilityGetExecutionSession [mr :pointer] :pointer
+orcMaterializationResponsibilityGetSymbols:            native 'LLVMOrcMaterializationResponsibilityGetSymbols [mr :pointer 'numPairs :csize] :pointer
+orcDisposeCSymbolFlagsMap:                             native 'LLVMOrcDisposeCSymbolFlagsMap [pairs :pointer] :nothing
+orcMaterializationResponsibilityGetInitializerSymbol:  native 'LLVMOrcMaterializationResponsibilityGetInitializerSymbol [mr :pointer] :pointer
+orcMaterializationResponsibilityGetRequestedSymbols:   native 'LLVMOrcMaterializationResponsibilityGetRequestedSymbols [mr :pointer 'numSymbols :csize] :pointer
+orcDisposeSymbols:                                     native 'LLVMOrcDisposeSymbols [symbols :pointer] :nothing
+orcMaterializationResponsibilityNotifyResolved:        native 'LLVMOrcMaterializationResponsibilityNotifyResolved [mr :pointer symbols :pointer numPairs :csize] :pointer
+orcMaterializationResponsibilityNotifyEmitted:         (major < 19)? [native 'LLVMOrcMaterializationResponsibilityNotifyEmitted [mr :pointer] :pointer] [native 'LLVMOrcMaterializationResponsibilityNotifyEmitted [mr :pointer symbolDepGroups :pointer numSymbolDepGroups :csize] :pointer]
+orcMaterializationResponsibilityDefineMaterializing:   native 'LLVMOrcMaterializationResponsibilityDefineMaterializing [mr :pointer pairs :pointer numPairs :csize] :pointer
+orcMaterializationResponsibilityFailMaterialization:   native 'LLVMOrcMaterializationResponsibilityFailMaterialization [mr :pointer] :nothing
+orcMaterializationResponsibilityReplace:               native 'LLVMOrcMaterializationResponsibilityReplace [mr :pointer mu :pointer] :pointer
+orcMaterializationResponsibilityDelegate:              native 'LLVMOrcMaterializationResponsibilityDelegate [mr :pointer symbols [:pointer] numSymbols :csize 'result :pointer] :pointer
+orcMaterializationResponsibilityAddDependencies:       native 'LLVMOrcMaterializationResponsibilityAddDependencies [mr :pointer name :pointer dependencies :pointer numPairs :csize] :nothing
+orcMaterializationResponsibilityAddDependenciesForAll: native 'LLVMOrcMaterializationResponsibilityAddDependenciesForAll [mr :pointer dependencies :pointer numPairs :csize] :nothing
+orcExecutionSessionCreateBareJITDylib:                 native 'LLVMOrcExecutionSessionCreateBareJITDylib [es :pointer name :string] :pointer
+orcExecutionSessionCreateJITDylib:                     native 'LLVMOrcExecutionSessionCreateJITDylib [es :pointer 'result :pointer name :string] :pointer
+orcExecutionSessionGetJITDylibByName:                  native 'LLVMOrcExecutionSessionGetJITDylibByName [es :pointer name :string] :pointer
+orcJITDylibCreateResourceTracker:                      native 'LLVMOrcJITDylibCreateResourceTracker [jd :pointer] :pointer
+orcJITDylibGetDefaultResourceTracker:                  native 'LLVMOrcJITDylibGetDefaultResourceTracker [jd :pointer] :pointer
+orcJITDylibDefine:                                     native 'LLVMOrcJITDylibDefine [jd :pointer mu :pointer] :pointer
+orcJITDylibClear:                                      native 'LLVMOrcJITDylibClear [jd :pointer] :pointer
+orcJITDylibAddGenerator:                               native 'LLVMOrcJITDylibAddGenerator [jd :pointer dg :pointer] :nothing
+orcCreateCustomCAPIDefinitionGenerator:                native 'LLVMOrcCreateCustomCAPIDefinitionGenerator [f :pointer ctx :pointer dispose :pointer] :pointer
+orcLookupStateContinueLookup:                          native 'LLVMOrcLookupStateContinueLookup [s :pointer err :pointer] :nothing
+orcCreateDynamicLibrarySearchGeneratorForProcess:      native 'LLVMOrcCreateDynamicLibrarySearchGeneratorForProcess ['result :pointer globalPrefx :i8 filter :pointer filterCtx :pointer] :pointer
+orcCreateDynamicLibrarySearchGeneratorForPath:         native 'LLVMOrcCreateDynamicLibrarySearchGeneratorForPath ['result :pointer fileName :string globalPrefix :i8 filter :pointer filterCtx :pointer] :pointer
+orcCreateStaticLibrarySearchGeneratorForPath:          (major < 21)? [native 'LLVMOrcCreateStaticLibrarySearchGeneratorForPath ['result :pointer objLayer :pointer fileName :string targetTriple :string] :pointer] [native 'LLVMOrcCreateStaticLibrarySearchGeneratorForPath ['result :pointer objLayer :pointer fileName :string] :pointer]
+orcCreateNewThreadSafeContext:                         native 'LLVMOrcCreateNewThreadSafeContext [] :pointer
+orcThreadSafeContextGetContext:                        native 'LLVMOrcThreadSafeContextGetContext [tSCtx :pointer] :pointer
+orcDisposeThreadSafeContext:                           native 'LLVMOrcDisposeThreadSafeContext [tSCtx :pointer] :nothing
+orcCreateNewThreadSafeModule:                          native 'LLVMOrcCreateNewThreadSafeModule [m :pointer tSCtx :pointer] :pointer
+orcDisposeThreadSafeModule:                            native 'LLVMOrcDisposeThreadSafeModule [tsm :pointer] :nothing
+orcThreadSafeModuleWithModuleDo:                       native 'LLVMOrcThreadSafeModuleWithModuleDo [tsm :pointer f :pointer ctx :pointer] :pointer
+orcJITTargetMachineBuilderDetectHost:                  native 'LLVMOrcJITTargetMachineBuilderDetectHost ['result :pointer] :pointer
+orcJITTargetMachineBuilderCreateFromTargetMachine:     native 'LLVMOrcJITTargetMachineBuilderCreateFromTargetMachine [tm :pointer] :pointer
+orcDisposeJITTargetMachineBuilder:                     native 'LLVMOrcDisposeJITTargetMachineBuilder [jtmb :pointer] :nothing
+orcJITTargetMachineBuilderGetTargetTriple:             native 'LLVMOrcJITTargetMachineBuilderGetTargetTriple [jtmb :pointer] :pointer
+orcJITTargetMachineBuilderSetTargetTriple:             native 'LLVMOrcJITTargetMachineBuilderSetTargetTriple [jtmb :pointer targetTriple :string] :nothing
+orcObjectLayerAddObjectFile:                           native 'LLVMOrcObjectLayerAddObjectFile [objLayer :pointer jd :pointer objBuffer :pointer] :pointer
+orcObjectLayerAddObjectFileWithRT:                     native 'LLVMOrcObjectLayerAddObjectFileWithRT [objLayer :pointer rt :pointer objBuffer :pointer] :pointer
+orcObjectLayerEmit:                                    native 'LLVMOrcObjectLayerEmit [objLayer :pointer r :pointer objBuffer :pointer] :nothing
+orcDisposeObjectLayer:                                 native 'LLVMOrcDisposeObjectLayer [objLayer :pointer] :nothing
+orcIRTransformLayerEmit:                               native 'LLVMOrcIRTransformLayerEmit [iRTransformLayer :pointer mr :pointer tsm :pointer] :nothing
+orcIRTransformLayerSetTransform:                       native 'LLVMOrcIRTransformLayerSetTransform [iRTransformLayer :pointer transformFunction :pointer ctx :pointer] :nothing
+orcObjectTransformLayerSetTransform:                   native 'LLVMOrcObjectTransformLayerSetTransform [objTransformLayer :pointer transformFunction :pointer ctx :pointer] :nothing
+orcCreateLocalIndirectStubsManager:                    native 'LLVMOrcCreateLocalIndirectStubsManager [targetTriple :string] :pointer
+orcDisposeIndirectStubsManager:                        native 'LLVMOrcDisposeIndirectStubsManager [ism :pointer] :nothing
+orcCreateLocalLazyCallThroughManager:                  native 'LLVMOrcCreateLocalLazyCallThroughManager [targetTriple :string es :pointer errorHandlerAddr :pointer 'lctm :pointer] :pointer
+orcDisposeLazyCallThroughManager:                      native 'LLVMOrcDisposeLazyCallThroughManager [lctm :pointer] :nothing
+orcCreateDumpObjects:                                  native 'LLVMOrcCreateDumpObjects [dumpDir :string identifierOverride :string] :pointer
+orcDisposeDumpObjects:                                 native 'LLVMOrcDisposeDumpObjects [dumpObjects :pointer] :nothing
+orcDumpObjects_CallOperator:                           native 'LLVMOrcDumpObjects_CallOperator [dumpObjects :pointer 'objBuffer :pointer] :pointer
+orcCreateNewThreadSafeContextFromLLVMContext:          native 'LLVMOrcCreateNewThreadSafeContextFromLLVMContext [ctx :pointer] :pointer
+
+;---------------------------
+; LLJIT.h
+;---------------------------
+
+orcCreateLLJITBuilder:                       native 'LLVMOrcCreateLLJITBuilder [] :pointer
+orcDisposeLLJITBuilder:                      native 'LLVMOrcDisposeLLJITBuilder [builder :pointer] :nothing
+orcLLJITBuilderSetJITTargetMachineBuilder:   native 'LLVMOrcLLJITBuilderSetJITTargetMachineBuilder [builder :pointer jtmb :pointer] :nothing
+orcLLJITBuilderSetObjectLinkingLayerCreator: native 'LLVMOrcLLJITBuilderSetObjectLinkingLayerCreator [builder :pointer f :pointer ctx :pointer] :nothing
+orcCreateLLJIT:                              native 'LLVMOrcCreateLLJIT ['result :pointer builder :pointer] :pointer
+orcDisposeLLJIT:                             native 'LLVMOrcDisposeLLJIT [j :pointer] :pointer
+orcLLJITGetExecutionSession:                 native 'LLVMOrcLLJITGetExecutionSession [j :pointer] :pointer
+orcLLJITGetMainJITDylib:                     native 'LLVMOrcLLJITGetMainJITDylib [j :pointer] :pointer
+orcLLJITGetTripleString:                     native 'LLVMOrcLLJITGetTripleString [j :pointer] :string
+orcLLJITGetGlobalPrefix:                     native 'LLVMOrcLLJITGetGlobalPrefix [j :pointer] :i8
+orcLLJITMangleAndIntern:                     native 'LLVMOrcLLJITMangleAndIntern [j :pointer unmangledName :string] :pointer
+orcLLJITAddObjectFile:                       native 'LLVMOrcLLJITAddObjectFile [j :pointer jd :pointer objBuffer :pointer] :pointer
+orcLLJITAddObjectFileWithRT:                 native 'LLVMOrcLLJITAddObjectFileWithRT [j :pointer rt :pointer objBuffer :pointer] :pointer
+orcLLJITAddLLVMIRModule:                     native 'LLVMOrcLLJITAddLLVMIRModule [j :pointer jd :pointer tsm :pointer] :pointer
+orcLLJITAddLLVMIRModuleWithRT:               native 'LLVMOrcLLJITAddLLVMIRModuleWithRT [j :pointer jd :pointer tsm :pointer] :pointer
+orcLLJITLookup:                              native 'LLVMOrcLLJITLookup [j :pointer 'result :pointer name :string] :pointer
+orcLLJITGetObjLinkingLayer:                  native 'LLVMOrcLLJITGetObjLinkingLayer [j :pointer] :pointer
+orcLLJITGetObjTransformLayer:                native 'LLVMOrcLLJITGetObjTransformLayer [j :pointer] :pointer
+orcLLJITGetIRTransformLayer:                 native 'LLVMOrcLLJITGetIRTransformLayer [j :pointer] :pointer
+orcLLJITGetDataLayoutStr:                    native 'LLVMOrcLLJITGetDataLayoutStr [j :pointer] :string
+
+;---------------------------
+; LLJITUtils.h
+;---------------------------
+
+orcLLJITEnableDebugSupport: native 'LLVMOrcLLJITEnableDebugSupport [j :pointer] :pointer
+
+;---------------------------
+; Object.h
+;---------------------------
+
+createBinary:                          native 'LLVMCreateBinary [memBuf :pointer context :pointer 'errorMessage :pointer] :pointer
+disposeBinary:                         native 'LLVMDisposeBinary [br :pointer] :nothing
+binaryCopyMemoryBuffer:                native 'LLVMBinaryCopyMemoryBuffer [br :pointer] :pointer
+binaryGetType:                         native 'LLVMBinaryGetType [br :pointer] :cint
+machOUniversalBinaryCopyObjectForArch: native 'LLVMMachOUniversalBinaryCopyObjectForArch [br :pointer arch :string archLen :csize 'errorMessage :pointer] :pointer
+objectFileCopySectionIterator:         native 'LLVMObjectFileCopySectionIterator [br :pointer] :pointer
+objectFileIsSectionIteratorAtEnd:      native 'LLVMObjectFileIsSectionIteratorAtEnd [br :pointer si :pointer] :cint
+objectFileCopySymbolIterator:          native 'LLVMObjectFileCopySymbolIterator [br :pointer] :pointer
+objectFileIsSymbolIteratorAtEnd:       native 'LLVMObjectFileIsSymbolIteratorAtEnd [br :pointer si :pointer] :cint
+disposeSectionIterator:                native 'LLVMDisposeSectionIterator [si :pointer] :nothing
+moveToNextSection:                     native 'LLVMMoveToNextSection [si :pointer] :nothing
+moveToContainingSection:               native 'LLVMMoveToContainingSection [sect :pointer sym :pointer] :nothing
+disposeSymbolIterator:                 native 'LLVMDisposeSymbolIterator [si :pointer] :nothing
+moveToNextSymbol:                      native 'LLVMMoveToNextSymbol [si :pointer] :nothing
+getSectionName:                        native 'LLVMGetSectionName [si :pointer] :string
+getSectionSize:                        native 'LLVMGetSectionSize [si :pointer] :u64
+getSectionContents:                    native 'LLVMGetSectionContents [si :pointer] :string
+getSectionAddress:                     native 'LLVMGetSectionAddress [si :pointer] :u64
+getSectionContainsSymbol:              native 'LLVMGetSectionContainsSymbol [si :pointer sym :pointer] :cint
+getRelocations:                        native 'LLVMGetRelocations [section :pointer] :pointer
+disposeRelocationIterator:             native 'LLVMDisposeRelocationIterator [ri :pointer] :nothing
+isRelocationIteratorAtEnd:             native 'LLVMIsRelocationIteratorAtEnd [section :pointer ri :pointer] :cint
+moveToNextRelocation:                  native 'LLVMMoveToNextRelocation [ri :pointer] :nothing
+getSymbolName:                         native 'LLVMGetSymbolName [si :pointer] :string
+getSymbolAddress:                      native 'LLVMGetSymbolAddress [si :pointer] :u64
+getSymbolSize:                         native 'LLVMGetSymbolSize [si :pointer] :u64
+getRelocationOffset:                   native 'LLVMGetRelocationOffset [ri :pointer] :u64
+getRelocationSymbol:                   native 'LLVMGetRelocationSymbol [ri :pointer] :pointer
+getRelocationType:                     native 'LLVMGetRelocationType [ri :pointer] :u64
+getRelocationTypeName:                 native 'LLVMGetRelocationTypeName [ri :pointer] :string
+getRelocationValueString:              native 'LLVMGetRelocationValueString [ri :pointer] :string
+createObjectFile:                      native 'LLVMCreateObjectFile [memBuf :pointer] :pointer
+disposeObjectFile:                     native 'LLVMDisposeObjectFile [objectFile :pointer] :nothing
+getSections:                           native 'LLVMGetSections [objectFile :pointer] :pointer
+isSectionIteratorAtEnd:                native 'LLVMIsSectionIteratorAtEnd [objectFile :pointer si :pointer] :cint
+getSymbols:                            native 'LLVMGetSymbols [objectFile :pointer] :pointer
+isSymbolIteratorAtEnd:                 native 'LLVMIsSymbolIteratorAtEnd [objectFile :pointer si :pointer] :cint
+
+;---------------------------
+; OrcEE.h
+;---------------------------
+
+orcCreateRTDyldObjectLinkingLayerWithSectionMemoryManager:             native 'LLVMOrcCreateRTDyldObjectLinkingLayerWithSectionMemoryManager [es :pointer] :pointer
+orcCreateRTDyldObjectLinkingLayerWithMCJITMemoryManagerLikeCallbacks:  native 'LLVMOrcCreateRTDyldObjectLinkingLayerWithMCJITMemoryManagerLikeCallbacks [es :pointer createContextCtx :pointer createContext :pointer notifyTerminating :pointer allocateCodeSection :pointer allocateDataSection :pointer finalizeMemory :pointer destroy :pointer] :pointer
+orcRTDyldObjectLinkingLayerRegisterJITEventListener:                   native 'LLVMOrcRTDyldObjectLinkingLayerRegisterJITEventListener [rTDyldObjLinkingLayer :pointer listener :pointer] :nothing
+orcCreateObjectLinkingLayerWithInProcessMemoryManager:                 native 'LLVMOrcCreateObjectLinkingLayerWithInProcessMemoryManager ['result :pointer es :pointer] :pointer
+orcCreateRTDyldObjectLinkingLayerWithSectionMemoryManagerReserveAlloc: native 'LLVMOrcCreateRTDyldObjectLinkingLayerWithSectionMemoryManagerReserveAlloc [es :pointer reserveAlloc :cint] :pointer
+
+;---------------------------
+; Support.h
+;---------------------------
+
+loadLibraryPermanently:   native 'LLVMLoadLibraryPermanently [filename :string] :cint
+parseCommandLineOptions:  native 'LLVMParseCommandLineOptions [argc :cint argv [:string] overview :string] :nothing
+searchForAddressOfSymbol: native 'LLVMSearchForAddressOfSymbol [symbolName :string] :pointer
+addSymbol:                native 'LLVMAddSymbol [symbolName :string symbolValue :pointer] :nothing
+
+;---------------------------
+; Transforms/PassBuilder.h
+;---------------------------
+
+runPasses:                                         native 'LLVMRunPasses [m :pointer passes :string tm :pointer options :pointer] :pointer
+createPassBuilderOptions:                          native 'LLVMCreatePassBuilderOptions [] :pointer
+passBuilderOptionsSetVerifyEach:                   native 'LLVMPassBuilderOptionsSetVerifyEach [options :pointer verifyEach :cint] :nothing
+passBuilderOptionsSetDebugLogging:                 native 'LLVMPassBuilderOptionsSetDebugLogging [options :pointer debugLogging :cint] :nothing
+passBuilderOptionsSetLoopInterleaving:             native 'LLVMPassBuilderOptionsSetLoopInterleaving [options :pointer loopInterleaving :cint] :nothing
+passBuilderOptionsSetLoopVectorization:            native 'LLVMPassBuilderOptionsSetLoopVectorization [options :pointer loopVectorization :cint] :nothing
+passBuilderOptionsSetSLPVectorization:             native 'LLVMPassBuilderOptionsSetSLPVectorization [options :pointer sLPVectorization :cint] :nothing
+passBuilderOptionsSetLoopUnrolling:                native 'LLVMPassBuilderOptionsSetLoopUnrolling [options :pointer loopUnrolling :cint] :nothing
+passBuilderOptionsSetForgetAllSCEVInLoopUnroll:    native 'LLVMPassBuilderOptionsSetForgetAllSCEVInLoopUnroll [options :pointer forgetAllSCEVInLoopUnroll :cint] :nothing
+passBuilderOptionsSetLicmMssaOptCap:               native 'LLVMPassBuilderOptionsSetLicmMssaOptCap [options :pointer licmMssaOptCap :cuint] :nothing
+passBuilderOptionsSetLicmMssaNoAccForPromotionCap: native 'LLVMPassBuilderOptionsSetLicmMssaNoAccForPromotionCap [options :pointer licmMssaNoAccForPromotionCap :cuint] :nothing
+passBuilderOptionsSetCallGraphProfile:             native 'LLVMPassBuilderOptionsSetCallGraphProfile [options :pointer callGraphProfile :cint] :nothing
+passBuilderOptionsSetMergeFunctions:               native 'LLVMPassBuilderOptionsSetMergeFunctions [options :pointer mergeFunctions :cint] :nothing
+passBuilderOptionsSetInlinerThreshold:             native 'LLVMPassBuilderOptionsSetInlinerThreshold [options :pointer threshold :cint] :nothing
+disposePassBuilderOptions:                         native 'LLVMDisposePassBuilderOptions [options :pointer] :nothing
+runPassesOnFunction:                               native 'LLVMRunPassesOnFunction [f :pointer passes :string tm :pointer options :pointer] :pointer
+passBuilderOptionsSetAAPipeline:                   native 'LLVMPassBuilderOptionsSetAAPipeline [options :pointer aAPipeline :string] :nothing

@@ -1,0 +1,628 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/native/constants.art
+;===============================================
+
+; Every constant in LLVM's C headers, by the name of its type there - e.g.
+; `LLVMIntSLT` of `LLVMIntPredicate` is `intPredicate\slt` - written by
+; tools/bindings.art (so, don't edit it - run that again)
+
+verifierFailureAction: #[
+    abortProcess: 0
+    printMessage: 1
+    returnStatus: 2
+]
+
+comdatSelectionKind: #[
+    any:           0
+    exactMatch:    1
+    largest:       2
+    noDeduplicate: 3
+    sameSize:      4
+]
+
+opcode: #[
+    ret:            1
+    uncondBr:       70
+    condBr:         71
+    switch:         3
+    indirectBr:     4
+    invoke:         5
+    unreachable:    7
+    callBr:         67
+    fNeg:           66
+    add:            8
+    fAdd:           9
+    sub:            10
+    fSub:           11
+    mul:            12
+    fMul:           13
+    uDiv:           14
+    sDiv:           15
+    fDiv:           16
+    uRem:           17
+    sRem:           18
+    fRem:           19
+    shl:            20
+    lShr:           21
+    aShr:           22
+    and:            23
+    or:             24
+    xor:            25
+    alloca:         26
+    load:           27
+    store:          28
+    getElementPtr:  29
+    trunc:          30
+    zExt:           31
+    sExt:           32
+    fpToUI:         33
+    fpToSI:         34
+    uiToFP:         35
+    siToFP:         36
+    fpTrunc:        37
+    fpExt:          38
+    ptrToInt:       39
+    ptrToAddr:      69
+    intToPtr:       40
+    bitCast:        41
+    addrSpaceCast:  60
+    iCmp:           42
+    fCmp:           43
+    phi:            44
+    call:           45
+    select:         46
+    userOp1:        47
+    userOp2:        48
+    vaArg:          49
+    extractElement: 50
+    insertElement:  51
+    shuffleVector:  52
+    extractValue:   53
+    insertValue:    54
+    freeze:         68
+    fence:          55
+    atomicCmpXchg:  56
+    atomicRMW:      57
+    resume:         58
+    landingPad:     59
+    cleanupRet:     61
+    catchRet:       62
+    catchPad:       63
+    cleanupPad:     64
+    catchSwitch:    65
+    br:             2
+]
+
+typeKind: #[
+    void:           0
+    half:           1
+    float:          2
+    double:         3
+    x86FP80:        4
+    fp128:          5
+    ppcfp128:       6
+    label:          7
+    integer:        8
+    function:       9
+    struct:         10
+    array:          11
+    pointer:        12
+    vector:         13
+    metadata:       14
+    token:          16
+    scalableVector: 17
+    bFloat:         18
+    x86AMX:         19
+    targetExt:      20
+    byte:           21
+    x86MMX:         15
+]
+
+linkage: #[
+    external:            0
+    availableExternally: 1
+    linkOnceAny:         2
+    linkOnceODR:         3
+    linkOnceODRAutoHide: 4
+    weakAny:             5
+    weakODR:             6
+    appending:           7
+    internal:            8
+    private:             9
+    dllImport:           10
+    dllExport:           11
+    externalWeak:        12
+    ghost:               13
+    common:              14
+    linkerPrivate:       15
+    linkerPrivateWeak:   16
+]
+
+visibility: #[
+    default:   0
+    hidden:    1
+    protected: 2
+]
+
+unnamedAddr: #[
+    no:     0
+    local:  1
+    global: 2
+]
+
+dllStorageClass: #[
+    default:   0
+    dllImport: 1
+    dllExport: 2
+]
+
+callConv: #[
+    c:             0
+    fast:          8
+    cold:          9
+    ghc:           10
+    hiPE:          11
+    anyReg:        13
+    preserveMost:  14
+    preserveAll:   15
+    swift:         16
+    cxxfasttls:    17
+    x86Stdcall:    64
+    x86Fastcall:   65
+    armapcs:       66
+    armaapcs:      67
+    armaapcsvfp:   68
+    msp430INTR:    69
+    x86ThisCall:   70
+    ptxKernel:     71
+    ptxDevice:     72
+    spirfunc:      75
+    spirkernel:    76
+    intelOCLBI:    77
+    x8664SysV:     78
+    win64:         79
+    x86VectorCall: 80
+    hhvm:          81
+    hhvmc:         82
+    x86INTR:       83
+    avrintr:       84
+    avrsignal:     85
+    avrbuiltin:    86
+    amdgpuvs:      87
+    amdgpugs:      88
+    amdgpups:      89
+    amdgpucs:      90
+    amdgpukernel:  91
+    x86RegCall:    92
+    amdgpuhs:      93
+    msp430BUILTIN: 94
+    amdgpuls:      95
+    amdgpues:      96
+]
+
+valueKind: #[
+    argument:              0
+    basicBlock:            1
+    memoryUse:             2
+    memoryDef:             3
+    memoryPhi:             4
+    function:              5
+    globalAlias:           6
+    globalIFunc:           7
+    globalVariable:        8
+    blockAddress:          9
+    constantExpr:          10
+    constantArray:         11
+    constantStruct:        12
+    constantVector:        13
+    undefValue:            14
+    constantAggregateZero: 15
+    constantDataArray:     16
+    constantDataVector:    17
+    constantInt:           18
+    constantByte:          19
+    constantFP:            (major < 23)? [19] [20]
+    constantPointerNull:   (major < 23)? [20] [21]
+    constantTokenNone:     (major < 23)? [21] [22]
+    metadataAsValue:       (major < 23)? [22] [23]
+    inlineAsm:             (major < 23)? [23] [24]
+    instruction:           (major < 23)? [24] [25]
+    poisonValue:           (major < 23)? [25] [26]
+    constantTargetNone:    (major < 23)? [26] [27]
+    constantPtrAuth:       (major < 23)? [27] [28]
+]
+
+intPredicate: #[
+    eq:  32
+    ne:  33
+    ugt: 34
+    uge: 35
+    ult: 36
+    ule: 37
+    sgt: 38
+    sge: 39
+    slt: 40
+    sle: 41
+]
+
+realPredicate: #[
+    predicateFalse: 0
+    oeq:            1
+    ogt:            2
+    oge:            3
+    olt:            4
+    ole:            5
+    one:            6
+    ord:            7
+    uno:            8
+    ueq:            9
+    ugt:            10
+    uge:            11
+    ult:            12
+    ule:            13
+    une:            14
+    predicateTrue:  15
+]
+
+landingPadClauseTy: #[
+    catch:  0
+    filter: 1
+]
+
+threadLocalMode: #[
+    notThreadLocal:         0
+    generalDynamicTLSModel: 1
+    localDynamicTLSModel:   2
+    initialExecTLSModel:    3
+    localExecTLSModel:      4
+]
+
+atomicOrdering: #[
+    notAtomic:              0
+    unordered:              1
+    monotonic:              2
+    acquire:                4
+    release:                5
+    acquireRelease:         6
+    sequentiallyConsistent: 7
+]
+
+atomicRMWBinOp: #[
+    xchg:        0
+    add:         1
+    sub:         2
+    and:         3
+    nand:        4
+    or:          5
+    xor:         6
+    max:         7
+    min:         8
+    uMax:        9
+    uMin:        10
+    fAdd:        11
+    fSub:        12
+    fMax:        13
+    fMin:        14
+    uIncWrap:    15
+    uDecWrap:    16
+    uSubCond:    17
+    uSubSat:     18
+    fMaximum:    19
+    fMinimum:    20
+    fMaximumNum: 21
+    fMinimumNum: 22
+]
+
+diagnosticSeverity: #[
+    error:   0
+    warning: 1
+    remark:  2
+    note:    3
+]
+
+inlineAsmDialect: #[
+    att:   0
+    intel: 1
+]
+
+moduleFlagBehavior: #[
+    error:        0
+    warning:      1
+    require:      2
+    override:     3
+    append:       4
+    appendUnique: 5
+]
+
+tailCallKind: #[
+    none:     0
+    tail:     1
+    mustTail: 2
+    noTail:   3
+]
+
+diFlags: #[
+    zero:                0
+    private:             1
+    protected:           2
+    public:              3
+    fwdDecl:             4
+    appleBlock:          8
+    reservedBit4:        16
+    virtual:             32
+    artificial:          64
+    explicit:            128
+    prototyped:          256
+    objcClassComplete:   512
+    objectPointer:       1024
+    vector:              2048
+    staticMember:        4096
+    lValueReference:     8192
+    rValueReference:     16384
+    reserved:            32768
+    singleInheritance:   65536
+    multipleInheritance: 131072
+    virtualInheritance:  196608
+    introducedVirtual:   262144
+    bitField:            524288
+    noReturn:            1048576
+    typePassByValue:     4194304
+    typePassByReference: 8388608
+    enumClass:           16777216
+    fixedEnum:           16777216
+    thunk:               33554432
+    nonTrivial:          67108864
+    bigEndian:           134217728
+    littleEndian:        268435456
+    indirectVirtualBase: 36
+    accessibility:       3
+    ptrToMemberRep:      196608
+]
+
+dwarfSourceLanguage: #[
+    c89:                0
+    c:                  1
+    ada83:              2
+    cplusplus:          3
+    cobol74:            4
+    cobol85:            5
+    fortran77:          6
+    fortran90:          7
+    pascal83:           8
+    modula2:            9
+    java:               10
+    c99:                11
+    ada95:              12
+    fortran95:          13
+    pli:                14
+    objC:               15
+    objCplusplus:       16
+    upc:                17
+    d:                  18
+    python:             19
+    openCL:             20
+    go:                 21
+    modula3:            22
+    haskell:            23
+    cplusplus03:        24
+    cplusplus11:        25
+    oCaml:              26
+    rust:               27
+    c11:                28
+    swift:              29
+    julia:              30
+    dylan:              31
+    cplusplus14:        32
+    fortran03:          33
+    fortran08:          34
+    renderScript:       35
+    bliss:              36
+    kotlin:             37
+    zig:                38
+    crystal:            39
+    cplusplus17:        40
+    cplusplus20:        41
+    c17:                42
+    fortran18:          43
+    ada2005:            44
+    ada2012:            45
+    hip:                46
+    assembly:           47
+    csharp:             48
+    mojo:               (major < 19)? [46] [49]
+    glsl:               50
+    glsles:             51
+    hlsl:               52
+    openCLCPP:          53
+    cpPforOpenCL:       54
+    sycl:               55
+    ruby:               56
+    move:               57
+    hylo:               58
+    metal:              59
+    mipsAssembler:      (major < 19)? [47] [(major < 20)? [59] [60]]
+    googleRenderScript: (major < 19)? [48] [(major < 20)? [60] [61]]
+    borlandDelphi:      (major < 19)? [49] [(major < 20)? [61] [62]]
+]
+
+dwarfEmissionKind: #[
+    none:           0
+    full:           1
+    lineTablesOnly: 2
+]
+
+dwarfMacinfoRecordType: #[
+    define:    1
+    macro:     2
+    startFile: 3
+    endFile:   4
+    vendorExt: 255
+]
+
+byteOrdering: #[
+    big:    0
+    little: 1
+]
+
+codeGenOptLevel: #[
+    none:       0
+    less:       1
+    default:    2
+    aggressive: 3
+]
+
+relocMode: #[
+    default:      0
+    static:       1
+    pic:          2
+    dynamicNoPic: 3
+    ropi:         4
+    rwpi:         5
+    ropirwpi:     6
+]
+
+codeModel: #[
+    default:    0
+    jitDefault: 1
+    tiny:       2
+    small:      3
+    kernel:     4
+    medium:     5
+    large:      6
+]
+
+codeGenFileType: #[
+    assembly: 0
+    object:   1
+]
+
+globalISelAbortMode: #[
+    enable:          0
+    disable:         1
+    disableWithDiag: 2
+]
+
+linkerMode: #[
+    destroySource:         0
+    preserveSourceRemoved: 1
+]
+
+jitSymbolGenericFlags: #[
+    none:                           0
+    exported:                       1
+    weak:                           2
+    callable:                       4
+    materializationSideEffectsOnly: 8
+]
+
+orcLookupKind: #[
+    static: 0
+    dlSym:  1
+]
+
+orcJITDylibLookupFlags: #[
+    exportedSymbolsOnly: 0
+    allSymbols:          1
+]
+
+orcSymbolLookupFlags: #[
+    required:         0
+    weaklyReferenced: 1
+]
+
+binaryType: #[
+    archive:              0
+    machOUniversalBinary: 1
+    coffImportFile:       2
+    ir:                   3
+    winRes:               4
+    coff:                 5
+    elf32L:               6
+    elf32B:               7
+    elf64L:               8
+    elf64B:               9
+    machO32L:             10
+    machO32B:             11
+    machO64L:             12
+    machO64B:             13
+    wasm:                 14
+    offload:              15
+    dXcontainer:          16
+]
+
+dbgRecordKind: #[
+    label:   0
+    declare: 1
+    value:   2
+    assign:  3
+]
+
+checksumKind: #[
+    mdString:                     0
+    constantAsMetadata:           1
+    localAsMetadata:              2
+    distinctMDOperandPlaceholder: 3
+    mdTuple:                      4
+    diLocation:                   5
+    diExpression:                 6
+    diGlobalVariableExpression:   7
+    genericDINode:                8
+    diSubrange:                   9
+    diEnumerator:                 10
+    diBasicType:                  11
+    diDerivedType:                12
+    diCompositeType:              13
+    diSubroutineType:             14
+    diFile:                       15
+    diCompileUnit:                16
+    diSubprogram:                 17
+    diLexicalBlock:               18
+    diLexicalBlockFile:           19
+    diNamespace:                  20
+    diModule:                     21
+    diTemplateTypeParameter:      22
+    diTemplateValueParameter:     23
+    diGlobalVariable:             24
+    diLocalVariable:              25
+    diLabel:                      26
+    diObjCProperty:               27
+    diImportedEntity:             28
+    diMacro:                      29
+    diMacroFile:                  30
+    diCommonBlock:                31
+    diStringType:                 32
+    diGenericSubrange:            33
+    diArgList:                    34
+    diAssignID:                   35
+    diSubrangeType:               36
+    diFixedPointType:             37
+]
+
+denormalModeKind: #[
+    ieee:         0
+    preserveSign: 1
+    positiveZero: 2
+    dynamic:      3
+]
+
+attributeReturnIndex:    0
+attributeFunctionIndex:  4294967295
+fastMathAllowReassoc:    1
+fastMathNoNaNs:          2
+fastMathNoInfs:          4
+fastMathNoSignedZeros:   8
+fastMathAllowReciprocal: 16
+fastMathAllowContract:   32
+fastMathApproxFunc:      64
+fastMathNone:            0
+fastMathAll:             127
+gepFlagInBounds:         1
+gepFlagNUSW:             2
+gepFlagNUW:              4
