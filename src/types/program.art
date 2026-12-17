@@ -1,0 +1,315 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/types/program.art
+;===============================================
+
+import ./"machine.art"
+
+; how LLVM compiles a symbol we give it: its name & its address
+define :jitSymbol [name :pointer address :pointer flags :u8 targetFlags :u8]
+
+define :program [
+    init: method [llvm source][
+        \llvm: llvm
+        \signatures: (dictionary? source)? -> source\signatures -> #[]
+        \jits: []
+
+        ; (the one the JIT wants: since LLVM 21, we get it the other way around)
+        switch llvm\major < 21 [
+            \shared: llvm\orcCreateNewThreadSafeContext
+            \context: llvm\orcThreadSafeContextGetContext \shared
+        ][
+            \context: llvm\contextCreate
+            \shared: llvm\orcCreateNewThreadSafeContextFromLLVMContext \context
+        ]
+        \here: to :machine [llvm null llvm\codeGenOptLevel\default]
+        \handle: \parsed (dictionary? source)? -> irCode source -> source
+        \check
+    ]
+
+    ;-- what users call
+
+    ir: method [][
+        ;; description: « get program's IR, as LLVM sees it
+        ;; returns: :string
+        \told \llvm\printModuleToString \opened
+    ]
+
+    functions: method [][
+        ;; description: « get names of all functions in there
+        ;; returns: :block
+        map \defined \opened 'f -> \nameOf f
+    ]
+
+    optimize: method [][
+        ;; description: « make it faster
+        ;; returns: :program
+        \optimizeWith 2
+    ]
+
+    optimizeWith: method [what :integer :string][
+        ;; description: « make it faster, up to given level - from 0 to 3 - or with given passes, in LLVM's own words
+        ;; returns: :program
+        ;; example: {
+        ;;      demo\optimizeWith 3
+        ;;      demo\optimizeWith "mem2reg,instcombine"
+        ;; }
+        passes: (integer? what)? -> ~"default<O|what|>" -> what
+        options: \llvm\createPassBuilderOptions
+        problem: \llvm\runPasses \opened passes \here\handle options
+        \llvm\disposePassBuilderOptions options
+        \fine problem
+        this
+    ]
+
+    run: method [][
+        ;; description: « compile it, right here: get its functions, by name - ready to be called
+        ;; returns: :dictionary
+        ;; example: {
+        ;;      native: demo\run!
+        ;;      print native\square 7
+        ;; }
+        \runWith #[]
+    ]
+
+    runWith: method [given :dictionary][
+        ;; description: « same as `run`, with functions of ours that it may call: each one under the name it has in there, as a `callback`
+        ;; returns: :dictionary
+        ;; example: {
+        ;;      native: demo\runWith #[
+        ;;          ask: callback [n :i64] :i64 function [n][ n * 3 ]
+        ;;      ]!
+        ;; }
+
+        ; (a copy of it: the JIT keeps what it gets)
+        copy_: \llvm\cloneModule \opened
+        loop \defined copy_ 'f -> \tidied f
+        jit: null
+        \fine \llvm\orcCreateLLJIT 'jit null
+        \jits: \jits ++ jit
+        main: \llvm\orcLLJITGetMainJITDylib jit
+
+        ; (what else could it call? Anything that's in here already: e.g. `printf`)
+        generator: null
+        \fine \llvm\orcCreateDynamicLibrarySearchGeneratorForProcess 'generator (\llvm\orcLLJITGetGlobalPrefix jit) null null
+        \llvm\orcJITDylibAddGenerator main generator
+        loop given [name address] ->
+            \provide jit main name address
+
+        \fine \llvm\orcLLJITAddLLVMIRModule jit main \llvm\orcCreateNewThreadSafeModule copy_ \shared
+
+        result: #[]
+        loop \defined \opened 'f [
+            name: \nameOf f
+            address: null
+            \fine \llvm\orcLLJITLookup jit 'address name
+            result\[name]: \callable name f address
+        ]
+        result
+    ]
+
+    write: method [file :string][
+        ;; description: « write it to a file - as IR (.ll), bitcode (.bc), assembly (.s) or an object file (.o, .obj): it all depends on its extension
+        ;; options: [
+        ;;      for: :string « for another machine (e.g. "aarch64-linux-gnu")
+        ;;      level: :integer « how hard to try, for code that's fast: from 0 to 3 (default: 2)
+        ;; ]
+        ;; returns: :nothing
+        [triple level]: @[attr 'for, (attr 'level) ?? 2]
+        kind: switch contains? [".s" ".asm"] extract.extension file -> 'assembly -> 'object
+        message: null
+
+        case extract.extension file [
+            ".ll" -> write \ir file
+            ".bc" -> unless zero? \llvm\writeBitcodeToFile \opened file ->
+                        throw.as: llvmFailed ~"can't write to |file|"
+            any [
+                unless contains? [".s" ".asm" ".o" ".obj"] extract.extension file ->
+                    throw.as: llvmFailed ~"what should |file| be? One of: .ll .bc .s .o .obj"
+
+                machine: to :machine [\llvm triple level]
+                copy_: \llvm\cloneModule \opened
+                \llvm\setTarget copy_ machine\triple
+                layout: \llvm\createTargetDataLayout machine\handle
+                \llvm\setModuleDataLayout copy_ layout
+                failed?: not? zero? \llvm\targetMachineEmitToFile machine\handle copy_ file \llvm\codeGenFileType\[kind] 'message
+                \llvm\disposeTargetData layout
+                \llvm\disposeModule copy_
+                machine\close
+                if failed? -> throw.as: llvmFailed \told message
+            ]
+        ]
+    ]
+
+    build: method [file :string][
+        ;; description: « make an executable out of it (it needs a `main` function - & a C compiler around, for the linking)
+        ;; options: [
+        ;;      with: :block « any other files it needs: C, objects, libraries...
+        ;; ]
+        ;; returns: :nothing
+        others: (attr 'with) ?? []
+        object: file ++ ".o"
+        \write object
+        files: join.with:" " map @[object] ++ others 'one -> ~{"|one|"}
+        result: execute.code ~{cc |files| -o "|file|" 2>&1}
+        delete object
+        unless zero? result\code -> throw.as: llvmFailed strip result\output
+    ]
+
+    close: method [][
+        ;; description: « let go of it - & of whatever `run` has given us: it can't be called anymore (nothing happens, if it's closed already)
+        unless null? \handle [
+            loop \jits 'jit -> \fine \llvm\orcDisposeLLJIT jit
+            \llvm\disposeModule \handle
+            \here\close
+            \llvm\orcDisposeThreadSafeContext \shared
+            \handle: null
+        ]
+    ]
+
+    string: method [][
+        if null? \handle -> return "<program: closed>"
+        names: join.with: ", " \functions
+        ~"<program: |names|>"
+    ]
+
+    ;-- everything else
+
+    ; with one that's been closed, LLVM wouldn't complain: it would crash
+    opened: method [][
+        if null? \handle -> throw.as: llvmFailed "the program is closed"
+        \handle
+    ]
+
+    ; a text of LLVM's, that we have to free
+    told: method [message][
+        text: to :string message
+        \llvm\disposeMessage message
+        text
+    ]
+
+    ; (its errors: null, if everything's fine)
+    fine: method [problem][
+        unless null? problem [
+            message: \llvm\getErrorMessage problem
+            text: to :string message
+            \llvm\disposeErrorMessage message
+            throw.as: llvmFailed text
+        ]
+    ]
+
+    ; from text - or bitcode
+    parsed: method [source][
+        module_: null
+        message: null
+        data: to :binary source
+        buffer: \llvm\createMemoryBufferWithMemoryRangeCopy data size data "program"
+        switch string? source [
+            unless zero? \llvm\parseIRInContext \context buffer 'module_ 'message ->
+                throw.as: llvmInvalid strip \told message
+        ][
+            unless zero? \llvm\parseBitcodeInContext2 \context buffer 'module_ ->
+                throw.as: llvmInvalid "that's not LLVM bitcode"
+        ]
+        module_
+    ]
+
+    ; wrong IR wouldn't give us an error, later on: it would crash
+    check: method [][
+        message: null
+        failed?: not? zero? \llvm\verifyModule \handle \llvm\verifierFailureAction\returnStatus 'message
+        text: \told message
+        if failed? -> throw.as: llvmInvalid strip text
+    ]
+
+    ; the functions that are written in there (& that others can see)
+    defined: method [module_][
+        result: []
+        f: \llvm\getFirstFunction module_
+        while [not? null? f][
+            if and? -> zero? \llvm\isDeclaration f
+                    -> not? contains? @[\llvm\linkage\internal \llvm\linkage\private] \llvm\getLinkage f ->
+                'result ++ f
+            f: \llvm\getNextFunction f
+        ]
+        result
+    ]
+
+    ; a function that gives back an i1 only cares about that one bit: the
+    ; rest of what we get, could be anything - unless we ask for zeros
+    tidied: method [f][
+        if :logical = \typeOf \llvm\getReturnType \llvm\globalGetValueType f [
+            zeros: \llvm\createEnumAttribute \context (\llvm\getEnumAttributeKindForName "zeroext" 7) 0
+            \llvm\addAttributeAtIndex f \llvm\attributeReturnIndex zeros
+        ]
+    ]
+
+    nameOf: method [f][
+        length: 0
+        \llvm\getValueName2 f 'length
+    ]
+
+    ; one of LLVM's types -> one of ours (null: there's none like that)
+    typeOf: method [t][
+        kinds: \llvm\typeKind
+        case \llvm\getTypeKind t [
+            kinds\void -> :nothing
+            kinds\float -> :f32
+            kinds\double -> :f64
+            kinds\pointer -> :pointer
+            kinds\integer ->
+                case \llvm\getIntTypeWidth t [
+                    1 -> :logical
+                    8 -> :i8
+                    16 -> :i16
+                    32 -> :i32
+                    64 -> :i64
+                    any -> null
+                ]
+            any -> null
+        ]
+    ]
+
+    ; a function that's been compiled -> one of ours
+    callable: method [name f address][
+        t: \llvm\globalGetValueType f
+        returns: \typeOf \llvm\getReturnType t
+        types: []
+        param: \llvm\getFirstParam f
+        while [not? null? param][
+            'types ++ \typeOf \llvm\typeOf param
+            param: \llvm\getNextParam param
+        ]
+
+        ; (made with `irProgram`? Then, we know more: whether a pointer
+        ; is a text, or a number has a sign)
+        if key? \signatures name [
+            known: \signatures\[name]
+            if type? known\0 -> returns: known\0
+            types: map.with:'i known\1 'one -> (type? one)? -> one -> types\[i]
+        ]
+
+        unless and? -> zero? \llvm\isFunctionVarArg t
+                    -> not? contains? types ++ @[returns] null ->
+            return function.import: [name] [][
+                throw.as: llvmFailed ~"`|name|` can't be called from here: it takes - or gives back - more than numbers & pointers"
+            ]
+
+        params: flatten.once map.with:'i types 'one -> @[to :word ~"a|i|" one]
+        foreign address params returns
+    ]
+
+    ; a function of ours -> one the program can call
+    provide: method [jit main name address][
+        symbols: foreign 'LLVMOrcAbsoluteSymbols ['symbol :jitSymbol count :csize] :pointer
+        flags: \llvm\jitSymbolGenericFlags
+        symbol: to :jitSymbol @[(\llvm\orcLLJITMangleAndIntern jit name) address flags\exported + flags\callable 0]
+        \fine \llvm\orcJITDylibDefine main symbols 'symbol 1
+    ]
+]

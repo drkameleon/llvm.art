@@ -1,0 +1,74 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/llvm.art
+;===============================================
+
+;   ir/             LLVM IR, as text: any of it, without LLVM
+;   native/         libLLVM, as it is
+;   types/
+;     machine.art   who we're compiling for
+;     program.art   a program: checked, optimized, run & written
+;   llvm.art        ...and what puts it all together
+
+import relative "ir/entry.art"!
+
+llvmMissing:    to :errorKind "LLVM Missing"
+llvmInvalid:    to :errorKind "Invalid LLVM IR"
+llvmFailed:     to :errorKind "LLVM Failed"
+
+export module [
+    ;---------------------------
+    ; Private
+    ;---------------------------
+
+    import ./"types/machine.art"
+    import ./"types/program.art"
+
+    ; (IR needs no LLVM: so, only look for it once somebody needs more)
+    loaded: null
+    native: method [][
+        if null? \loaded [
+            if throws? [import.lean ./"native/library.art"] ->
+                throw.as: llvmMissing {
+                    LLVM isn't installed - or it's older than version 18:
+                        macOS:              brew install llvm
+                        Debian, Ubuntu:     sudo apt install llvm
+                        Fedora:             sudo dnf install llvm-libs
+                        Arch:               sudo pacman -S llvm-libs
+                        Windows:            https://github.com/llvm/llvm-project/releases
+                }
+            \loaded: import.lean ./"native/bindings.art"
+        ]
+        \loaded
+    ]
+
+    ;---------------------------
+    ; Public
+    ;---------------------------
+
+    program: method.public [source :string :binary :dictionary][
+        ;; description: « a program, out of its IR - ours (`irProgram`), as text, or as bitcode: `optimize` it, `run` it, or `write` it to a file. If there's something wrong with it, it's an error: with where & why
+        ;; returns: :program
+        ;; example: {
+        ;;      demo: program {
+        ;;          define i64 @square(i64 %n) {
+        ;;              %r = mul i64 %n, %n
+        ;;              ret i64 %r
+        ;;          }
+        ;;      }!
+        ;;
+        ;;      demo\optimize
+        ;;      square: demo\run\square!
+        ;;      print square 7                  ; => 49
+        ;;
+        ;;      demo\write "square.o"
+        ;; }
+        to :program [\native source]
+    ]
+]

@@ -1,0 +1,52 @@
+;===============================================
+; LLVM.art
+;
+; LLVM for Arturo
+;
+; MIT License
+; (c) 2026 Yanis Zafirópulos
+;-----------------------------------------------
+; @file src/types/machine.art
+;===============================================
+
+; Who we're compiling for: this very machine
+; - or any other one that LLVM knows about
+; (they're all asleep, until somebody asks for them)
+
+define :machine [
+    init: method [llvm triple level][
+        \llvm: llvm
+        (null? triple)? [
+            \wake (sys\cpu\arch = 'arm64)? -> "AArch64" -> "X86"
+            here: llvm\getDefaultTargetTriple
+            \triple: to :string here
+            llvm\disposeMessage here
+        ][
+            loop \families 'family -> \wake family
+            \triple: triple
+        ]
+
+        target: null
+        message: null
+        unless zero? llvm\getTargetFromTriple \triple 'target 'message ->
+            throw.as: llvmFailed to :string message
+
+        ; (position-independent: that's what linkers want, everywhere)
+        \handle: llvm\createTargetMachine target \triple "" "" level llvm\relocMode\pic llvm\codeModel\default
+    ]
+
+    families: method [][
+        ["AArch64" "AMDGPU" "ARM" "AVR" "BPF" "Hexagon" "Lanai" "LoongArch" "Mips" "MSP430"
+         "NVPTX" "PowerPC" "RISCV" "Sparc" "SPIRV" "SystemZ" "VE" "WebAssembly" "X86" "XCore"]
+    ]
+
+    ; (not every LLVM comes with all of them)
+    wake: method [family][
+        loop ["TargetInfo" "Target" "TargetMC" "AsmPrinter" "AsmParser"] 'part ->
+            try [ call get \llvm "initialize" ++ family ++ part [] ]
+    ]
+
+    close: method [][
+        \llvm\disposeTargetMachine \handle
+    ]
+]
