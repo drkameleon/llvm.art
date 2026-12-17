@@ -6,3 +6,9 @@
 
 # LLVM, for local testing
 .llvm/
+
+# macOS
+.DS_Store
+
+# IDEs
+.vscode/
