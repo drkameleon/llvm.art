@@ -270,8 +270,11 @@ define :program [
             unless zero? \llvm\parseIRInContext \context buffer 'module_ 'message ->
                 throw.as: llvmInvalid strip \told message
         ][
-            unless zero? \llvm\parseBitcodeInContext2 \context buffer 'module_ ->
-                throw.as: llvmInvalid "that's not LLVM bitcode"
+            ; (not the newer one, without a message: before LLVM 21,
+            ; if it's not bitcode, it just exits)
+            wrong?: not? zero? \llvm\parseBitcodeInContext \context buffer 'module_ 'message
+            \llvm\disposeMemoryBuffer buffer
+            if wrong? -> throw.as: llvmInvalid ~"that's not LLVM bitcode: |strip \told message|"
         ]
         module_
     ]
