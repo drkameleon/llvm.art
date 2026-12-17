@@ -24,12 +24,20 @@ irProgram: function [name :string][
         globals: []             ; lines
         texts: #[]              ; text => its name
         lines: []               ; anything else
+        notes: []               ; metadata: what's in !0, !1, !2...
     ]
 ]
 
 ; a line of IR, as it is: for whatever we have no word for
 irLine: function [p line :string][
     'p\lines ++ line
+]
+
+; metadata: how to refer to it
+;   irNote p "!{!\"hello\"}"     ; => "!0"
+irNote: function [p what :string][
+    'p\notes ++ what
+    "!" ++ to :string (size p\notes) - 1
 ]
 
 ; a struct with a name: its type (fields: null, if nobody has to know)
@@ -142,6 +150,7 @@ irCode: function [p][
         'lines ++ name ++ " = private unnamed_addr constant [" ++ (to :string length) ++ " x i8] c\"" ++ (irEscaped text) ++ "\\00\""
     ]
     lines: lines ++ p\lines
+    loop.with:'i p\notes 'what -> 'lines ++ "!" ++ (to :string i) ++ " = " ++ what
     'lines ++ ""
 
     loop p\functions [name f] ->
