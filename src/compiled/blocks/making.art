@@ -22,7 +22,7 @@ blockWritten: function [numbers][
     t: type first numbers
     loop numbers 'one [
         unless in? type one [:integer :floating] ->
-            arFail "what's `" ++ (arWritten one) ++ "` for, in a blockType? It takes just numbers - for anything else: `@[...]`"
+            arFail "what's `" ++ (arWritten one) ++ "` for, in a block? It takes just numbers - for anything else: `@[...]`"
         unless t = type one -> arFail "in a block, all numbers should be :integer - or all of them :floating"
     ]
     t: arTypeFor t
