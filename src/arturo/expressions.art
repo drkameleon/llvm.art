@@ -97,7 +97,8 @@ arWritten: function [token][
 arInside: function [tokens][
     earlier: arEnter tokens
     v: arExpression
-    unless null? arPeek -> arFail "one value is enough: what's `" ++ (arWritten arPeek) ++ "` for?"
+    ; (while inferring, we may not know yet what each word takes: the next round will)
+    unless or? arState\inferring null? arPeek -> arFail "one value is enough: what's `" ++ (arWritten arPeek) ++ "` for?"
     arLeave earlier
     v
 ]
