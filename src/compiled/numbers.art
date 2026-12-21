@@ -70,6 +70,8 @@ arOtherConversion: function [v t][
     null
 ]
 arOtherOperator?: function [op][ op = "++" ]
+arOtherBuiltin: function [word v][ null ]
+
 arOtherOperation: function [op a b][
     if op = "++" -> return blockJoin a b
     if or? (blockType? a\1) blockType? b\1 ->

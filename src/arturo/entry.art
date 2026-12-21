@@ -43,6 +43,7 @@
 ;   arOtherConversion v t       from one type to another
 ;   arOtherOperator? op         ++
 ;   arOtherOperation op a b     ...& what it does (null: the usual)
+;   arOtherBuiltin word values  neg, not, shl...: for values of other types (null: the usual)
 ;
 ; & the program needs a function to call, when something goes wrong:
 ; `ar.stop`, with the position of the message in `arState\problems`

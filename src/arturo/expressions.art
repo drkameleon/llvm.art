@@ -157,6 +157,8 @@ arCall: function [called given][
 ]
 
 arBuiltin: function [word v][
+    other: arOtherBuiltin word v
+    unless null? other -> return other
     if key? arNames word -> return arOperation (get arNames word) v\0 v\1
     f: arState\f
     if word = "not?" -> return arNot arExpect v\0 :logical "`not?`: what it takes"
