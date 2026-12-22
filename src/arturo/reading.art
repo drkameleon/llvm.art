@@ -31,6 +31,7 @@ arState: #[
     tokens: []          ; what we're reading
     at: 0               ; ...& where we are
     problems: []        ; whatever may go wrong, while it's running
+    where: ""           ; ...& where it is, if whoever's using us knows ("file:line")
 ]
 
 ; -> null, if there's nothing more

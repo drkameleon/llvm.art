@@ -59,6 +59,8 @@ arStopIf: function [wrong problem][
 arStop: function [problem][
     full: arState\name ++ ": " ++ problem
     unless zero? arState\f\now -> full: full ++ " (line " ++ (to :string arState\f\now) ++ ")"
+    ; (where it is, & then - after a tab - what went wrong)
+    unless empty? arState\where -> full: arState\where ++ "\t" ++ full
     unless in? full arState\problems -> 'arState\problems ++ full
     ignored: irCall arState\f "ar.stop" @[irConst index arState\problems full]
     irUnreachable arState\f
