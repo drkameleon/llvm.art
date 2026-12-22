@@ -69,6 +69,7 @@ arOtherConversion: function [v t][
     if and? (v\1 = blockEmpty) blockType? t -> return blockValue (blockHeader v) t
     null
 ]
+arAssigned: function [name_ v][ arAssign name_ v ]
 arOtherOperator?: function [op][ op = "++" ]
 arOtherBuiltin: function [word v][ null ]
 

@@ -55,7 +55,7 @@ arStatement: function [][
     ; (x: <= ...: given to x - & it's what's here, too)
     if and? (kind = :label) arNext? :symbol "<=" [
         arSkip
-        arAssign (to :string token) arExpression
+        arAssigned (to :string token) arExpression
         return arWord to :string token
     ]
     if arOtherStatement token [

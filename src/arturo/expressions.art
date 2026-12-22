@@ -121,7 +121,7 @@ arTerm: function [][
     if and? (kind = :label) arNext? :symbol "<=" [
         arSkip
         name_: to :string token
-        arAssign name_ arExpression
+        arAssigned name_ arExpression
         return arWord name_
     ]
     if kind = :integer [

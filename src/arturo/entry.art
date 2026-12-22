@@ -41,6 +41,7 @@
 ;   arOtherLoop v position      loop [1 2 3] 'x [...]
 ;   arOtherTo t v               to :string ...
 ;   arOtherConversion v t       from one type to another
+;   arAssigned name v           x: <= ... (as `arAssign` - or something else first)
 ;   arOtherOperator? op         ++
 ;   arOtherOperation op a b     ...& what it does (null: the usual)
 ;   arOtherBuiltin word values  neg, not, shl...: for values of other types (null: the usual)
