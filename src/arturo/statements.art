@@ -105,7 +105,8 @@ arStatement: function [][
             return null
         ]
         ; (it gives nothing back? That's fine, here)
-        if key? arState\functions word [
+        ; (a parameter with the same name: that one)
+        if and? key? arState\functions word not? or? key? arState\variables word in? word arState\hidden [
             found: get arState\functions word
             if found\result = :nothing [
                 ignored: arCallOurs word

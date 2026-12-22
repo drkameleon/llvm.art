@@ -67,6 +67,7 @@ arFunction: function [name_ body f][
     arState\f: f
     arState\name: name_
     arState\variables: #[]
+    arState\hidden: []
     arState\returned: []
     arState\result: found\result
     arState\dead: false

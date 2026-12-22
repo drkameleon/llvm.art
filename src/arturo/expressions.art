@@ -70,7 +70,10 @@ arPiped: function [v][
     ; (a copy: these very tokens may be read again - the next round)
     arState\tokens: before ++ @[to :word name_] ++ after
     ; (x | loop ..., x | print: statements - so, the next one)
-    if in? to :string get tokens arState\at ["loop" "print" "prints"] -> return v
+    next_: to :string get tokens arState\at
+    if in? next_ ["loop" "print" "prints"] -> return v
+    ; (...& so is one of ours, that gives nothing back)
+    if key? arState\functions next_ -> if :nothing = get get arState\functions next_ "result" -> return v
     arExpression
 ]
 
@@ -201,7 +204,7 @@ arWord: function [word][
         if null? p -> return arUnknown
         return irLoad arState\f p
     ]
-    if key? arState\functions word -> return arNeeded (arCallOurs word) "`" ++ word ++ "`"
+    if and? key? arState\functions word not? in? word arState\hidden -> return arNeeded (arCallOurs word) "`" ++ word ++ "`"
     if key? arBuiltins word [
         ; (with an attribute - round.to:2 x -, whoever's using us may know it)
         if or? arNext? :attribute null arNext? :attributelabel null [
@@ -388,7 +391,12 @@ arPiece: function [][
         arSkip
         return arExpression
     ]
-    arInside arTake
+    ; ([x: 1 ... x > 2]: the last value in there)
+    tokens: arTake
+    several: false
+    loop tokens 'one -> if (type one) = :label -> several: true
+    if several -> return arNeeded (arBlock tokens) "that block"
+    arInside tokens
 ]
 
 ; this, or that - with the value they give: null, if they don't

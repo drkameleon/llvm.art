@@ -96,8 +96,9 @@ arNumber: function [v][
 ; for anything that should really be of that type, & not just close
 arExpect: function [v t what][
     if v\1 = t -> return v
+    ; (not known yet: it will be, the next time round)
+    if arState\inferring -> return switch null? t -> v -> @["poison" t]
     if or? (null? v\1) null? t -> return arConvert v t
-    if arState\inferring -> return @["poison" t]
     other: arOtherConversion v t
     unless null? other -> return other
     arFail what ++ " should be " ++ (arTypeName t) ++ ", not " ++ arTypeName v\1

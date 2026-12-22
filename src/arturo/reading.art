@@ -40,6 +40,7 @@ arState: #[
     allOf: 0            ; ...& the last value of the word we're reading?
     rest: null          ; (print x y: y - a statement of its own, after all, if x isn't to be called:
                         ; whatever arLeftover needs to know, to write it)
+    hidden: []          ; (functions we can't see from here: there's something else with their name)
     pipes: 0            ; (each one's value: in a variable of its own)
 ]
 
