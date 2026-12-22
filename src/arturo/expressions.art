@@ -33,6 +33,7 @@ arReals: #[
     "exp": "llvm.exp.f64" "ln": "llvm.log.f64" "tan": "tan"
     "asin": "asin" "acos": "acos" "atan": "atan"
     "sinh": "sinh" "cosh": "cosh" "tanh": "tanh"
+    "asinh": "asinh" "acosh": "acosh" "atanh": "atanh"
 ]
 
 arExpression: function [][

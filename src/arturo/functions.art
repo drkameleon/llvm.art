@@ -171,7 +171,7 @@ arProgram: function [definitions][
     loop ["sqrt" "sin" "cos" "exp" "log" "fabs" "floor" "ceil" "round"] 'one ->
         irDeclare p ("llvm." ++ one ++ ".f64") :f64 [:f64]
     irDeclare p "llvm.pow.f64" :f64 [:f64 :f64]
-    loop ["tan" "asin" "acos" "atan" "sinh" "cosh" "tanh"] 'one ->
+    loop ["tan" "asin" "acos" "atan" "sinh" "cosh" "tanh" "asinh" "acosh" "atanh"] 'one ->
         irDeclare p one :f64 [:f64]
     loop ["add" "sub" "mul"] 'one ->
         irDeclare p ("llvm.s" ++ one ++ ".with.overflow.i64") [:i64 :logical] [:i64 :i64]
