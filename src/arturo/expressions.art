@@ -18,7 +18,7 @@ arBuiltins: #[
     "neg": 1 "inc": 1 "dec": 1 "abs": 1 "not?": 1
     "zero?": 1 "positive?": 1 "negative?": 1 "even?": 1 "odd?": 1
     "floor": 1 "ceil": 1 "round": 1
-    "xor?": 2 "and": 2 "or": 2 "xor": 2 "not": 1 "shl": 2 "shr": 2
+    "and": 2 "or": 2 "xor": 2 "not": 1 "shl": 2 "shr": 2
     "add": 2 "sub": 2 "mul": 2 "div": 2 "fdiv": 2 "mod": 2 "pow": 2
     "equal?": 2 "notEqual?": 2 "less?": 2 "greater?": 2 "lessOrEqual?": 2 "greaterOrEqual?": 2
 ]
@@ -214,8 +214,12 @@ arWord: function [word][
         ]
         return irCall arState\f (get arReals word) @[arConvert v :f64]
     ]
-    if word = "and?" -> return arBoth true
-    if word = "or?" -> return arBoth false
+    if word = "and?" -> return arBoth true word
+    if word = "or?" -> return arBoth false word
+    if word = "nand?" -> return arNot arBoth true word
+    if word = "nor?" -> return arNot arBoth false word
+    if word = "xor?" -> return arEither word
+    if word = "xnor?" -> return arNot arEither word
     if word = "switch" [
         condition: arExpression
         return arNeeded arChoice condition "both sides of `switch`"
@@ -254,7 +258,6 @@ arBuiltin: function [word v][
     if key? arNames word -> return arOperation (get arNames word) v\0 v\1
     f: arState\f
     if word = "not?" -> return arNot arExpect v\0 :logical "`not?`: what it takes"
-    if word = "xor?" -> return irBinary f "xor" (arExpect v\0 :logical "`xor?`: what it takes") arExpect v\1 :logical "`xor?`: what it takes"
 
     ; (from here on: only for numbers)
     a: arNumber v\0
@@ -310,27 +313,31 @@ arTo: function [][
     arFail "`to`: only :integer or :floating"
 ]
 
-; and? & or?: two values - or two blocks, & then the second one
-; is only looked at, if it makes any difference
+; and?, or? - & nand?, nor?: two values, two blocks, or one of each. The
+; second one - if it's a block - is only looked at, if it makes any difference
 ;   and? a b
 ;   and? [a][b]
+;   and? a [b]
 ;   and? -> a -> b
-arBoth: function [both][
-    name: "`or?`: what it takes"
-    if both -> name: "`and?`: what it takes"
-    lazy: or? (arNext? :block null) arNext? :symbol "->"
+arBoth: function [both name_][
+    name: "`" ++ name_ ++ "`: what it takes"
     f: arState\f
-    unless lazy [
-        v: arValues 2
-        a: arExpect v\0 :logical name
-        b: arExpect v\1 :logical name
+    mark: irMark f
+    first_: arOneOrPiece
+    unless arPiece? [
+        ; (the second one's value: before the first one's, as always)
+        marks: @[mark irMark f]
+        second_: arExpression
+        irReverse f marks
+        a: arExpect first_ :logical name
+        b: arExpect second_ :logical name
         if both -> return irBinary f "and" a b
         return irBinary f "or" a b
     ]
     result: arVariable :logical
     more: irLabel f "more"
     done: irLabel f "done"
-    first_: arExpect arPiece :logical name
+    first_: arExpect first_ :logical name
     irStore f first_ result
     switch both -> irBranch f first_ more done
                 -> irBranch f first_ done more
@@ -341,6 +348,25 @@ arBoth: function [both][
     arAt done
     irLoad f result
 ]
+
+; xor? & xnor?: the same - but both of them, always
+arEither: function [name_][
+    name: "`" ++ name_ ++ "`: what it takes"
+    f: arState\f
+    marks: @[irMark f]
+    first_: arOneOrPiece
+    'marks ++ irMark f
+    second_: arOneOrPiece
+    irReverse f marks
+    irBinary f "xor" (arExpect first_ :logical name) arExpect second_ :logical name
+]
+
+; a value - or a block, that gives one
+arOneOrPiece: function [][
+    if arPiece? -> return arPiece
+    arExpression
+]
+arPiece?: function [][ or? (arNext? :block null) arNext? :symbol "->" ]
 
 ; [a value], or -> a value
 arPiece: function [][
