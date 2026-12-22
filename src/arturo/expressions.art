@@ -103,12 +103,22 @@ arValues: function [count][
     found
 ]
 
+; (digits, maybe with a -: more than 64 bits hold?)
+arTooBig?: function [digits][
+    d: replace digits "-" ""
+    if (size d) < 19 -> return false
+    if (size d) > 19 -> return true
+    limit: "9223372036854775807"
+    if prefix? digits "-" -> limit: "9223372036854775808"
+    d > limit
+]
+
 arTerm: function [][
     token: arTake
     kind: type token
     if kind = :integer [
         ; (too big for 64 bits: whoever's using us may know what to do)
-        if 18 < size replace to :string token "-" "" [
+        if arTooBig? to :string token [
             other: arOtherTerm token
             unless null? other -> return other
             arFail "too big for 64 bits: " ++ to :string token
