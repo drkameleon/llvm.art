@@ -191,6 +191,15 @@ arLoopRange: function [start position][
     switch null? by -> by: irConst 1
                     -> arStopIf (irCompare arState\f "sle" by irConst 0) "`loop`: its `.step` should be positive"
     names: arTake
+    ; (loop 1..3 => f: as loop 1..3 '& [f &])
+    if and? ((type names) = :symbol) "=>" = to :string names [
+        given: get arState\tokens arState\at
+        if (type given) = :word [
+            arState\tokens: new arState\tokens
+            set arState\tokens arState\at @[given to :word "&"]
+        ]
+        names: to :word "&"
+    ]
     if (type names) = :block [
         if 1 <> size names -> arFail "`loop` with numbers takes just one variable"
         names: first names
