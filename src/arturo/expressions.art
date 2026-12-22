@@ -116,6 +116,13 @@ arTooBig?: function [digits][
 arTerm: function [][
     token: arTake
     kind: type token
+    ; (x: <= ...: given to x - & it's the value, here too)
+    if and? (kind = :label) arNext? :symbol "<=" [
+        arSkip
+        name_: to :string token
+        arAssign name_ arExpression
+        return arWord name_
+    ]
     if kind = :integer [
         ; (too big for 64 bits: whoever's using us may know what to do)
         if arTooBig? to :string token [
