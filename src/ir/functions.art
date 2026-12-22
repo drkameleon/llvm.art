@@ -55,7 +55,10 @@ irParam: function [f which][
 
 irParamName: function [f i :integer][
     if empty? f\names -> return ~"%p|i|"
-    "%" ++ irQuoted get f\names i
+    name: get f\names i
+    ; (t1, p0: the names of our own values - %"t1" is %t1 - so, another one)
+    if match? name {/^[tp][0-9]+$/} -> name: name ++ ".arg"
+    "%" ++ irQuoted name
 ]
 
 irWrong: function [f message :string][

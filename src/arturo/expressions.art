@@ -164,6 +164,11 @@ arWord: function [word][
         return arBuiltin word arValues get arBuiltins word
     ]
     if key? arReals word [
+        ; (sqrt.integer x: the same)
+        if arNext? :attribute null [
+            other: arOtherWord word
+            unless null? other -> return other
+        ]
         v: arConvert arExpression :f64
         return irCall arState\f (get arReals word) @[v]
     ]
