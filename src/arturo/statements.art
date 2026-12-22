@@ -176,14 +176,20 @@ arLoop: function [][
 ]
 
 arLoopRange: function [start position][
-    stop: arExpect arExpression :i64 "where `loop` goes to"
-    start: arExpect start :i64 "where `loop` starts from"
-    by: irConst 1
+    ; (loop 1.. .step: 2 10: the step, before where it goes, too)
+    by: null
     if arNext? :attributelabel "step" [
         arSkip
         by: arExpect arExpression :i64 "`.step`"
-        arStopIf (irCompare arState\f "sle" by irConst 0) "`loop`: its `.step` should be positive"
     ]
+    stop: arExpect arExpression :i64 "where `loop` goes to"
+    start: arExpect start :i64 "where `loop` starts from"
+    if and? (null? by) arNext? :attributelabel "step" [
+        arSkip
+        by: arExpect arExpression :i64 "`.step`"
+    ]
+    switch null? by -> by: irConst 1
+                    -> arStopIf (irCompare arState\f "sle" by irConst 0) "`loop`: its `.step` should be positive"
     names: arTake
     if (type names) = :block [
         if 1 <> size names -> arFail "`loop` with numbers takes just one variable"
