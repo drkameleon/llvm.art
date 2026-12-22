@@ -117,7 +117,14 @@ arWord: function [word][
         return irLoad arState\f p
     ]
     if key? arState\functions word -> return arNeeded (arCallOurs word) "`" ++ word ++ "`"
-    if key? arBuiltins word -> return arBuiltin word arValues get arBuiltins word
+    if key? arBuiltins word [
+        ; (with an attribute - round.to:2 x -, whoever's using us may know it)
+        if or? arNext? :attribute null arNext? :attributelabel null [
+            other: arOtherWord word
+            unless null? other -> return other
+        ]
+        return arBuiltin word arValues get arBuiltins word
+    ]
     if key? arReals word [
         v: arConvert arExpression :f64
         return irCall arState\f (get arReals word) @[v]
