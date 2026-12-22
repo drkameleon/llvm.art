@@ -52,6 +52,12 @@ arStatement: function [][
     token: arTake
     ignored: arWhere token
     kind: type token
+    ; (x: <= ...: given to x - & it's what's here, too)
+    if and? (kind = :label) arNext? :symbol "<=" [
+        arSkip
+        arAssign (to :string token) arExpression
+        return arWord to :string token
+    ]
     if arOtherStatement token -> return null
 
     ; x: ...
