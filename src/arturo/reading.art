@@ -29,6 +29,7 @@ arState: #[
     inferring: false    ; still looking for the types? Then, some may be unknown
     learned: false      ; ...& did we find anything new, that's not what a function returns?
     checked: true       ; should an integer that got too big be an error?
+    wraps: false        ; ...& one that `shl` pushed out of its 64 bits?
     tokens: []          ; what we're reading
     at: 0               ; ...& where we are
     problems: []        ; whatever may go wrong, while it's running

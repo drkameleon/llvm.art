@@ -192,7 +192,15 @@ arLoopRange: function [start position][
         arSkip
         by: arExpect arExpression :i64 "`.step`"
     ]
-    stop: arExpect arExpression :i64 "where `loop` goes to"
+    stop: arExpression
+    ; (a..∞: as far as there is)
+    if stop\1 = :f64 [
+        g: arState\f
+        whole: irSelect g (irCompare g "olt" stop irConst 9223372036854774784.0) stop irConst 9223372036854774784.0
+        whole: irSelect g (irCompare g "ogt" whole irConst neg 9223372036854774784.0) whole irConst neg 9223372036854774784.0
+        stop: irCast g "fptosi" whole :i64
+    ]
+    stop: arExpect stop :i64 "where `loop` goes to"
     start: arExpect start :i64 "where `loop` starts from"
     if and? (null? by) arNext? :attributelabel "step" [
         arSkip

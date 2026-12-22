@@ -75,6 +75,7 @@ arFunction: function [name_ body f][
         set arState\variables one p
         irWatch f one p
     ]
+    arState\body: body
     ignored: arStart name_
     last_: arBlock body
 

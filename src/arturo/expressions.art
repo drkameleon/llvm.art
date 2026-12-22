@@ -292,6 +292,9 @@ arBuiltin: function [word v][
     b: arExpect v\1 :i64 "`" ++ word ++ "`: what it takes"
     if in? word ["and" "or" "xor"] -> return irBinary f word a b
 
+    ; (whoever's using us may want it to be just the 64 bits)
+    if and? word = "shl" arState\wraps -> return irBinary f "shl" a irBinary f "and" b irConst 63
+
     ; shl & shr
     far: irCompare f "ugt" b irConst 63
     arStopIf far "`" ++ word ++ "`: it's only from 0 to 63 places"
@@ -383,6 +386,7 @@ arChoice: function [condition][
     f: arState\f
     c: arExpect condition :logical "the condition"
     yes: irLabel f "yes"
+    given: irLabel f "given"
     no: irLabel f "no"
     done: irLabel f "done"
     irBranch f c yes no
@@ -395,19 +399,40 @@ arChoice: function [condition][
         p: arVariable a\1
         unless null? p -> irStore f a p
     ]
-    irJump f done
+    irJump f given
 
     arAt no
     b: arBody
     bDead: arState\dead
     t: null
     unless null? a -> t: a\1
+    ; (1 or 2.5, 1 or "a"...: whoever's using us may have a type for any value)
+    any_: null
+    if and? arState\checked and? (not? null? p) and? (not? or? aDead bDead) not? null? b [
+        if and? (not? or? null? t null? b\1) b\1 <> t [
+            made: b
+            unless b\1 = :pointer -> made: arOtherConversion b :pointer
+            unless null? made [
+                any_: arVariable :pointer
+                irStore f made any_
+                bDead: true
+            ]
+        ]
+    ]
     if and? (not? bDead) not? null? b [
         ; (both of them? Of the same type, then)
         if and? (not? aDead) not? null? a -> b: arExpect b t "both sides"
         if null? p -> p: arVariable b\1
         unless null? p -> irStore f b p
         t: b\1
+    ]
+    irJump f done
+
+    arAt given
+    unless null? any_ [
+        irStore f (arConvert irLoad f p :pointer) any_
+        p: any_
+        bDead: false
     ]
     irJump f done
 
