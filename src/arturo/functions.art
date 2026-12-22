@@ -21,7 +21,11 @@ arParameters: function [params][
             if (size names) > size types -> 'types ++ arUntyped last names
             'names ++ to :string one
         ]
-        if in? type one [:type :block] -> 'types ++ arTypeFor one
+        if in? type one [:type :block] [
+            ; (x :string :integer: any of them - as for a type that's a block)
+            switch (size types) < size names -> 'types ++ arTypeFor one
+                                             -> set types (size types) - 1 arTypeFor @[one]
+        ]
     ]
     if (size names) > size types -> 'types ++ arUntyped last names
     @[names types]
