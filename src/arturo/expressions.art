@@ -106,7 +106,15 @@ arValues: function [count][
 arTerm: function [][
     token: arTake
     kind: type token
-    if kind = :integer -> return irConst token
+    if kind = :integer [
+        ; (too big for 64 bits: whoever's using us may know what to do)
+        if 18 < size replace to :string token "-" "" [
+            other: arOtherTerm token
+            unless null? other -> return other
+            arFail "too big for 64 bits: " ++ to :string token
+        ]
+        return irConst token
+    ]
     if kind = :floating -> return irConst token
     if kind = :logical -> return irConst token
     if kind = :inline [
