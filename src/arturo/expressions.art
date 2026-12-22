@@ -36,6 +36,44 @@ arReals: #[
 ]
 
 arExpression: function [][
+    arState\depth: arState\depth + 1
+    v: arOperand
+    arState\depth: arState\depth - 1
+    ; (x | f ...: f x ... - with all of the statement's value, so: just at its top)
+    if zero? arState\depth [
+        while [arNext? :symbol "|"] -> v: arPiped v
+    ]
+    v
+]
+
+; x | f a b => f x a b: x, in a variable - & that, right after f (& its
+; attributes: f.by: 2 x a b - with one term, for an attribute's value)
+arPiped: function [v][
+    arSkip
+    arState\pipes: arState\pipes + 1
+    name_: "pipe." ++ to :string arState\pipes
+    arAssign name_ v
+    tokens: arState\tokens
+    j: arState\at + 1
+    while [j < size tokens][
+        kind: type get tokens j
+        switch kind = :attribute -> j: j + 1 [
+            switch kind = :attributelabel -> j: j + 2
+                                          -> break
+        ]
+    ]
+    if j > size tokens -> j: size tokens
+    before: slice tokens 0 j - 1
+    after: []
+    if j < size tokens -> after: slice tokens j (size tokens) - 1
+    ; (a copy: these very tokens may be read again - the next round)
+    arState\tokens: before ++ @[to :word name_] ++ after
+    ; (x | loop ..., x | print: statements - so, the next one)
+    if in? to :string get tokens arState\at ["loop" "print" "prints"] -> return v
+    arExpression
+]
+
+arOperand: function [][
     start: irMark arState\f
     left: arTerm
     if arNext? :symbol "!" -> arSkip

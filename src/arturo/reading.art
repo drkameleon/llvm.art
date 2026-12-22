@@ -32,6 +32,8 @@ arState: #[
     at: 0               ; ...& where we are
     problems: []        ; whatever may go wrong, while it's running
     where: ""           ; ...& where it is, if whoever's using us knows ("file:line")
+    depth: 0            ; how deep in an expression we are (0: a statement's - see arPiped)
+    pipes: 0            ; (each one's value: in a variable of its own)
 ]
 
 ; -> null, if there's nothing more
@@ -62,13 +64,15 @@ arTake: function [][
 
 ; something else to read for a while: [what we were reading, where]
 arEnter: function [tokens][
-    earlier: @[arState\tokens arState\at]
+    earlier: @[arState\tokens arState\at arState\depth]
     arState\tokens: tokens
     arState\at: 0
+    arState\depth: 0
     earlier
 ]
 
 arLeave: function [earlier][
     arState\tokens: earlier\0
     arState\at: earlier\1
+    arState\depth: earlier\2
 ]
