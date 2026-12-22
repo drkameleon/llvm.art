@@ -76,7 +76,13 @@ arPiped: function [v][
 
 arOperand: function [][
     start: irMark arState\f
+    all_: arState\all
+    arState\all: 0
+    arState\allOf: all_
+    from: arState\at
     left: arTerm
+    if all_ = 1 -> left: arHeldTerm (get arState\tokens from) from left
+    arState\allOf: 0
     if arNext? :symbol "!" -> arSkip
     token: arPeek
     if null? token -> return left
@@ -87,6 +93,7 @@ arOperand: function [][
 
     ; (what's on the right, goes first)
     middle: irMark arState\f
+    if all_ > 0 -> arState\all: 1
     right: arExpression
     irReverse arState\f @[start middle]
     arOperation op left right
@@ -96,8 +103,11 @@ arOperand: function [][
 arValues: function [count][
     marks: []
     found: []
+    all_: arState\allOf
+    arState\allOf: 0
     while [count > size found][
         'marks ++ irMark arState\f
+        if all_ > 0 -> if count = 1 + size found -> arState\all: 1
         'found ++ @[arExpression]
     ]
     if count > 1 -> irReverse arState\f marks

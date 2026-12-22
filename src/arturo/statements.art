@@ -14,12 +14,22 @@
 ; a block: its last value - or null, if there isn't one
 arBlock: function [tokens][
     earlier: arEnter tokens
+    arState\blocks: arState\blocks + 1
     f: arState\f
     now: f\now
     place: f\place
     last_: null
-    while [not? null? arPeek] -> last_: arStatement
+    while [not? null? arPeek][
+        arState\rest: null
+        last_: arStatement
+        unless null? arState\rest [
+            rest: arState\rest
+            arState\rest: null
+            unless arState\dead -> last_: arLeftover rest
+        ]
+    ]
     arLeave earlier
+    arState\blocks: arState\blocks - 1
     f\now: now
     f\place: place
     last_
@@ -66,6 +76,7 @@ arStatement: function [][
 
     ; x: ...
     if kind = :label [
+        arState\all: 1
         arAssign (to :string token) arExpression
         return null
     ]
@@ -114,11 +125,14 @@ arStatement: function [][
 
     ; just a value
     arState\at: arState\at - 1
-    arExpression
+    start: arState\at
+    arState\all: 2
+    arHeld token start arExpression
 ]
 
 arIf: function [opposite][
     f: arState\f
+    arState\all: 1
     c: arExpect arExpression :logical "the condition"
     then_: irLabel f "then"
     outside: irLabel f "after"
@@ -281,6 +295,7 @@ arRestore: function [word earlier][
 
 arReturn: function [][
     v: null
+    arState\all: 1
     unless null? arPeek -> v: arExpression
     ignored: arGiveBack v
     arDead

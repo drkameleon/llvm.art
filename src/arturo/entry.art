@@ -36,6 +36,9 @@
 ;   arOtherType t               :string -> ... (null: no idea)
 ;   arOtherTypeName t           ...& how it's written (null: no idea)
 ;   arOtherStatement token      print, x\y: ... (false: it's not one of ours)
+;   arHeld token start v        a value, on its own: f, d\f... (what it is - v, unless it's to be called)
+;   arHeldTerm token start v    ...& as the last value of a statement: x: d\f 3
+;   arLeftover rest             ...& after that statement, if arState\rest was set
 ;   arOtherTerm token           a value we don't know
 ;   arOtherWord word            ...or a word
 ;   arOtherLoop v position      loop [1 2 3] 'x [...]

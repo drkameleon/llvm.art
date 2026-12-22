@@ -34,7 +34,12 @@ arState: #[
     at: 0               ; ...& where we are
     problems: []        ; whatever may go wrong, while it's running
     where: ""           ; ...& where it is, if whoever's using us knows ("file:line")
+    blocks: 0           ; how many blocks we're in (1: right in the function's)
     depth: 0            ; how deep in an expression we are (0: a statement's - see arPiped)
+    all: 0              ; may what comes next take all that's left? (1: yes - 2: a statement, see arHeld)
+    allOf: 0            ; ...& the last value of the word we're reading?
+    rest: null          ; (print x y: y - a statement of its own, after all, if x isn't to be called:
+                        ; whatever arLeftover needs to know, to write it)
     pipes: 0            ; (each one's value: in a variable of its own)
 ]
 
