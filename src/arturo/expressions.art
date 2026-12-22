@@ -205,8 +205,14 @@ arWord: function [word][
             other: arOtherWord word
             unless null? other -> return other
         ]
-        v: arConvert arExpression :f64
-        return irCall arState\f (get arReals word) @[v]
+        v: arExpression
+        ; (not a number: whoever's using us may know what it is - exp of a
+        ; complex number...)
+        unless in? v\1 [:i64 :f64 null] [
+            other: arOtherBuiltin word @[v]
+            unless null? other -> return other
+        ]
+        return irCall arState\f (get arReals word) @[arConvert v :f64]
     ]
     if word = "and?" -> return arBoth true
     if word = "or?" -> return arBoth false
