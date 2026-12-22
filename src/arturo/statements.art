@@ -58,7 +58,11 @@ arStatement: function [][
         arAssign (to :string token) arExpression
         return arWord to :string token
     ]
-    if arOtherStatement token -> return null
+    if arOtherStatement token [
+        given: arState\gave
+        arState\gave: null
+        return given
+    ]
 
     ; x: ...
     if kind = :label [

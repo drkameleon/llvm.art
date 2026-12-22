@@ -22,6 +22,7 @@ arState: #[
     returned: []        ; the types of whatever it returns
     result: null        ; the type it has to return
     dead: false         ; did it just return? Then, what follows is never reached
+    gave: null          ; what a statement of the language's own gave (arOtherStatement), if anything
     loops: []           ; the loops we're in: [where `continue` goes, where `break` goes]
     functions: #[]      ; all of them: name => #[names types result]
     calls: []           ; who calls whom: caller, called, caller, called...
