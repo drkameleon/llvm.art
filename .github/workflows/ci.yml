@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Everything, with the oldest LLVM we support & the newest ones
+  test:
+    name: test (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-amd64-llvm18, runner: ubuntu-24.04,     os: linux, arch: amd64, llvm: 18 }
+          - { name: linux-amd64-llvm21, runner: ubuntu-24.04,     os: linux, arch: amd64, llvm: 21 }
+          - { name: linux-arm64-llvm18, runner: ubuntu-24.04-arm, os: linux, arch: arm64, llvm: 18 }
+          - { name: macos-arm64,        runner: macos-latest,     os: macos, arch: arm64 }
+          - { name: macos-amd64,        runner: macos-15-intel,   os: macos, arch: amd64 }
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Arturo
+        uses: arturo-lang/setup-arturo@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          os: ${{ matrix.os }}
+          arch: ${{ matrix.arch }}
+
+      # (only this one: the runners come with others, too)
+      - name: Install LLVM (Linux)
+        if: matrix.os == 'linux'
+        run: |
+          sudo apt-get purge -y 'libllvm*' > /dev/null
+          if [ ${{ matrix.llvm }} != 18 ]; then
+              curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+              echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-${{ matrix.llvm }} main" | sudo tee /etc/apt/sources.list.d/llvm.list
+          fi
+          sudo apt-get update
+          sudo apt-get install -y llvm-${{ matrix.llvm }} clang-${{ matrix.llvm }}
+          sudo ln -sf /usr/bin/clang-${{ matrix.llvm }} /usr/local/bin/clang
+
+      - name: Install LLVM (macOS)
+        if: matrix.os == 'macos'
+        run: brew install llvm
+
+      - name: Install the package
+        run: |
+          arturo -v
+          arturo tests/install.art
+
+      - name: Test
+        shell: bash
+        run: |
+          failed=""
+          for test in check instructions native program routine compiled examples; do
+              echo "::group::$test"
+              arturo --colorless tests/$test.art || failed="$failed $test"
+              echo "::endgroup::"
+          done
+          [ -z "$failed" ] || { echo "::error::failed:$failed"; exit 1; }
+
+  # IR is just text: it has to work without LLVM - & the rest, to say what's missing
+  without-llvm:
+    name: test (without LLVM)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Arturo
+        uses: arturo-lang/setup-arturo@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Remove LLVM
+        run: sudo apt-get purge -y 'libllvm*' > /dev/null
+
+      - name: Test
+        run: |
+          arturo tests/install.art
+          arturo --colorless tests/check.art
+          arturo --colorless tests/missing.art

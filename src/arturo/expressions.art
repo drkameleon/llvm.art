@@ -68,7 +68,8 @@ arPiped: function [v][
     after: []
     if j < size tokens -> after: slice tokens j (size tokens) - 1
     ; (a copy: these very tokens may be read again - the next round)
-    arState\tokens: before ++ @[to :word name_] ++ after
+    ; (in parentheses: `@` takes everything on its right - & would run it)
+    arState\tokens: before ++ (@[to :word name_]) ++ after
     ; (x | loop ..., x | print: statements - so, the next one)
     next_: to :string get tokens arState\at
     if in? next_ ["loop" "print" "prints"] -> return v

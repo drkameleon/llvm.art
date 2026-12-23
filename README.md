@@ -7,6 +7,7 @@
      <br><br>
      <img src="https://img.shields.io/github/license/drkameleon/llvm.art?style=for-the-badge">
     <a href="https://github.com/arturo-lang/arturo" style="text-decoration: none; display: inline-block;"><img src="https://img.shields.io/badge/language-Arturo-6A156B.svg?style=for-the-badge" alt="Language"/></a>
+    <a href="https://github.com/drkameleon/llvm.art/actions/workflows/ci.yml" style="text-decoration: none; display: inline-block;"><img src="https://img.shields.io/github/actions/workflow/status/drkameleon/llvm.art/ci.yml?branch=main&label=tests&style=for-the-badge" alt="Tests"/></a>
 </p>
 
 ---
@@ -103,6 +104,8 @@ They are the ones you already know from `foreign` & `define`:
 | `irVector 4 :f32` | `<4 x float>` |
 | `irInteger 128` | `i128` |
 | `"x86_fp80"` | whatever you've written |
+
+And names of your own: after a `set irNames "*node" "ptr"`, `"*node"` is just another type.
 
 #### Values
 
@@ -262,8 +265,8 @@ print native\fib 32             ; 2178309
 
 - **values**: `:integer`, `:floating`, `:logical` & blocks of numbers (below). Parameters need a type; for everything else, it's found out
 - **functions** may call themselves & each other - & what's outside, if they know about it (below)
-- **code**: `if` `unless` `switch` `(x)? -> a -> b` `while` `loop a..b` `loop xs` (& `.with`) `break` `continue` `return`, `x: ...`, `inc 'x`, `'x + 1`
-- **words**: the operators (& their names), `and? or? xor? not?`, `neg inc dec abs zero? positive? negative? even? odd?`, `floor ceil round sqrt exp ln sin cos tan` (& co.), `and or xor not shl shr`, `to :integer` `to :floating`, `pi` `epsilon`
+- **code**: `if` `unless` `switch` `(x)? -> a -> b` `c ? -> a -> b` `while` `loop a..b` (`loop 1.. .step: 2 b`, too) `loop xs` (& `.with`) `break` `continue` `return`, `x: ...`, `x: <= ...`, `inc 'x`, `'x + 1`, pipes (`n | mul 3 | add 1`)
+- **words**: the operators (& their names), `and? or? xor? not? nand? nor? xnor?` (with values or blocks: `and? n > 1 [n < 10]`), `neg inc dec abs zero? positive? negative? even? odd?`, `floor ceil round sqrt exp ln sin cos tan` (& co.), `and or xor not shl shr`, `to :integer` `to :floating`, `pi` `epsilon`
 
 Anything else? You'll know when it's being compiled, not when it's called.
 
@@ -351,6 +354,8 @@ Every function in LLVM's C headers is there, under the same name - without the `
 
 ### Testing
 
+First, `arturo tests/install.art` - and then, any of the others:
+
 ```
 arturo tests/install.art            # this very folder, as a package
 arturo tests/check.art              # IR
@@ -362,6 +367,8 @@ arturo tests/compiled.art           # compiled functions: the same results
 arturo tests/examples.art
 arturo tests/missing.art            # (where there's no LLVM)
 ```
+
+They all run on every push: on Linux (amd64 & arm64) and macOS (Apple Silicon & Intel), with the latest Arturo release & LLVM 18 or newer - and, on Linux, without any LLVM at all.
 
 `src/native/bindings.art` & `src/native/constants.art` are written by `tools/bindings.art`, from LLVM's own headers.
 

@@ -73,6 +73,36 @@ code: [
         found
     ]
     mean: function [a :integer b :integer][ (a + b) // 2 ]
+    ; (pipes: x | f a => f x a)
+    piped: function [n :integer][ n | mul 3 | add 1 ]
+    pipedInto: function [n :integer][
+        x: n + 1 | mul 2 | sub 5
+        x + n
+    ]
+    pipedReal: function [x :floating][ x * x | sqrt | round ]
+    pipedOurs: function [n :integer][ n | mean 10 | floor ]
+    ; (blocks or not, each one of them; the second one: only if needed)
+    between: function [n :integer][ and? n > 1 [n < 10] ]
+    outsideOf: function [n :integer][ nand? [n > 1] n < 10 ]
+    neither: function [a :logical b :logical][ nor? a b ]
+    alike: function [a :logical b :logical][ xnor? a b ]
+    either_: function [n :integer][ xor? [n > 1] [n > 10] ]
+    safely: function [n :integer][ and? n <> 0 [ m: 100 / n  m > 9 ] ]
+    ; (given to x - & it's the value, there too)
+    both_: function [n :integer][ 1 + x: <= n * 2 ]
+    oneOf: function [b :logical][ b ? -> 1 -> 2 ]
+    stepping: function [n :integer][
+        total: 0
+        loop 1.. .step: 3 n 'i -> total: total + i
+        total
+    ]
+    areas: function [x :floating][ (asinh x) + (acosh x) + atanh x / 9 ]
+    ; (as large as they get)
+    large: function [n :integer][ 1469598103934665603 + n ]
+    ; (names that LLVM's own values have)
+    t1: function [t1 :integer p0 :integer][ t1 - p0 ]
+    ; (a parameter with the name of a function: it's the parameter)
+    hidden: function [mean :integer piped :integer][ mean + piped ]
     area: function [r :floating][ pi * r ^ 2 ]
     mixed: function [n :integer x :floating][
         result: 0.0
@@ -211,6 +241,30 @@ loop [
     "position" [15]
     "primes" [2000]
     "mean" [3 4]
+    "piped" [5]
+    "pipedInto" [5]
+    "pipedReal" [2.5]
+    "pipedOurs" [5]
+    "between" [5]
+    "between" [neg 5]
+    "outsideOf" [5]
+    "outsideOf" [50]
+    "neither" [false false]
+    "neither" [false true]
+    "alike" [false false]
+    "alike" [true false]
+    "either_" [5]
+    "either_" [50]
+    "safely" [0]
+    "safely" [9]
+    "both_" [5]
+    "oneOf" [true]
+    "oneOf" [false]
+    "stepping" [20]
+    "areas" [2.0]
+    "large" [5]
+    "t1" [5 3]
+    "hidden" [5 3]
     "area" [1.5]
     "mixed" [0 2.5]
     "mixed" [3 2.5]
@@ -456,6 +510,8 @@ loop [
     "`print`"                   [f: function [n :integer][ print n ]]
     "what type is `n`"          [f: function [n][ n ]]
     "only :integer"             [f: function [n :string][ 1 ]]
+    "it can't take that type"   [f: function [n :integer :floating][ n ]]
+    "too big for 64 bits"       [f: function [n :integer][ n + 9223372036854775808 ]]
     "only functions"            [x: 5]
     "not with :string"          [f: foreign 'puts [s :string] :cint]
     "any number of them"        [f: foreign 'printf [x :f64 ...] :cint]

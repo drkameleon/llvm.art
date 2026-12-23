@@ -146,3 +146,16 @@ check "mistakes: a block without an end" fails? "has no end" [irCode p]
 check "mistakes: ...before another one" fails? "has no end" [irAt f "next"]
 irReturn f irConst 1
 check "mistakes: after the end" fails? "has already ended" [irReturn f irConst 1]
+
+;---------------------------
+; Names
+;---------------------------
+
+; (%t1 & %p0: the ones our own values have)
+p: irProgram "names"
+f: irFunction p "minus" :i64 [t1 :i64 p0 :i64]
+irReturn f irBinary f "sub" irParam f 't1 irParam f 'p0
+check "names: a parameter called t1" contains? irCode p {%t1 = sub i64 %"t1.arg", %"p0.arg"}
+set irNames "*node" "ptr"
+check "names: a type of our own" "ptr" = irType "*node"
+check "names: a type, as LLVM has it" "x86_fp80" = irType "x86_fp80"

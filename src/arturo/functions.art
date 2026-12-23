@@ -16,15 +16,18 @@
 arParameters: function [params][
     names: []
     types: []
+    any_: []
     loop params 'one [
         if in? type one [:word :literal] [
             if (size names) > size types -> 'types ++ arUntyped last names
             'names ++ to :string one
+            any_: []
         ]
         if in? type one [:type :block] [
-            ; (x :string :integer: any of them - as for a type that's a block)
+            any_: any_ ++ @[one]
+            ; (x :string :integer: any of them - so, a block with all of them)
             switch (size types) < size names -> 'types ++ arTypeFor one
-                                             -> set types (size types) - 1 arTypeFor @[one]
+                                             -> set types (size types) - 1 arTypeFor any_
         ]
     ]
     if (size names) > size types -> 'types ++ arUntyped last names
