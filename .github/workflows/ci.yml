@@ -25,7 +25,7 @@ jobs:
           - { name: linux-amd64-llvm21, runner: ubuntu-24.04,     os: linux, arch: amd64, llvm: 21 }
           - { name: linux-arm64-llvm18, runner: ubuntu-24.04-arm, os: linux, arch: arm64, llvm: 18 }
           - { name: macos-arm64,        runner: macos-latest,     os: macos, arch: arm64 }
-          - { name: macos-amd64,        runner: macos-15-intel,   os: macos, arch: amd64 }
+          - { name: macos-amd64-llvm18, runner: macos-15-intel,   os: macos, arch: amd64 }
 
     steps:
       - name: Checkout
@@ -53,7 +53,14 @@ jobs:
 
       - name: Install LLVM (macOS)
         if: matrix.os == 'macos'
-        run: brew install llvm
+        # (Homebrew has nothing ready-made for Intel anymore: it would compile all of LLVM.
+        # So, there: the one that's already on the runner)
+        run: |
+          if [ ${{ matrix.arch }} = amd64 ]; then
+              ls "$(brew --prefix llvm@18)/lib/libLLVM.dylib"
+          else
+              brew install llvm
+          fi
 
       - name: Install the package
         run: |
