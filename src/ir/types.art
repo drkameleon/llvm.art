@@ -35,7 +35,12 @@ irFail: function [message :string][
 
 ; :i32 -> "i32", [4 :i32] -> "[4 x i32]"
 irType: function [t][
-    if (type t) = :string -> return t
+    ; (a name of our own - e.g. "*node", for a pointer that knows what it points to -
+    ; or one, as it's written in LLVM)
+    if (type t) = :string [
+        if key? irNames t -> return get irNames t
+        return t
+    ]
     if (type t) = :block -> return irTypeOfMany t
     name: ~"|t|"
     if prefix? name ":" -> name: slice name 1 (size name) - 1

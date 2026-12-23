@@ -75,6 +75,9 @@ irReturn f irConstAs [:i64 :i64] [1 2]
 triple_: callback [n :i64] :i64 function [n][ n * 3 ]
 ours: program p!
 native: ours\runWith #[ask: triple_]!
+check "another library: there isn't one" fails? llvmFailed "no library called nosuchthing" [
+    ours\runWith.from: "nosuchthing" #[ask: triple_]
+]
 check "ours: texts" "hello, |you|" = native\greeting
 check "ours: ...& the other way round (& C's functions)" 6 = native\length "arturo"
 check "ours: numbers without a sign" 255 = native\biggest
@@ -163,6 +166,42 @@ check "build" "the answer is 42" = strip execute place ""
 delete place ""
 check "build: what went wrong" fails? llvmFailed "answer" [p\build place ""]
 delete place ".c"
+
+;---------------------------
+; For debuggers
+;---------------------------
+
+demo: program 'debug!
+demo\source "demo.toy"
+f: demo\routine 'power [x :i64 n :i64] :i64!
+f\place 1 1
+n: f\variable :i64 f\param 'n!
+result: f\variable :i64 1!
+f\watch 'n n
+f\watch 'result result
+f\repeat $[] -> n\is '> 0 $[] [
+    f\place 3 5
+    result\become result * f\param 'x
+    n\become n - 1
+]
+f\place 4 1
+f\give result
+m: demo\routine 'main [] :i32!
+m\place 6 1
+discard m\call 'power [2 10]
+m\give 0
+
+check "debug: LLVM is fine with it" contains? demo\ir {DISubprogram(name: "power"}
+check "debug: where things are" contains? demo\ir "DILocation(line: 3, column: 5"
+demo\build place ""
+what: read.binary place ""
+if sys\os = 'macos -> what: read.binary place ".dSYM/Contents/Resources/DWARF/" ++ extract.filename place ""
+check "debug: it's in the executable" contains? (to :string what) "demo.toy"
+delete place ""
+if sys\os = 'macos -> delete.directory place ".dSYM"
+demo\optimize
+native: demo\run!
+check "debug: optimized" 1024 = native\power 2 10
 
 ;---------------------------
 ; Mistakes

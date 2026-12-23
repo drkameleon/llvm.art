@@ -14,9 +14,24 @@
 ; a block: its last value - or null, if there isn't one
 arBlock: function [tokens][
     earlier: arEnter tokens
+    arState\blocks: arState\blocks + 1
+    f: arState\f
+    now: f\now
+    place: f\place
     last_: null
-    while [not? null? arPeek] -> last_: arStatement
+    while [not? null? arPeek][
+        arState\rest: null
+        last_: arStatement
+        unless null? arState\rest [
+            rest: arState\rest
+            arState\rest: null
+            unless arState\dead -> last_: arLeftover rest
+        ]
+    ]
     arLeave earlier
+    arState\blocks: arState\blocks - 1
+    f\now: now
+    f\place: place
     last_
 ]
 
@@ -38,17 +53,30 @@ arAssign: function [word v][
     if null? p [
         p: arNewVariable word v\1
         set arState\variables word p
+        unless null? p -> irWatch arState\f word p
     ]
     unless null? p -> irStore arState\f (arExpect v p\2 "`" ++ word ++ "`") p
 ]
 
 arStatement: function [][
     token: arTake
+    ignored: arWhere token
     kind: type token
-    if arOtherStatement token -> return null
+    ; (x: <= ...: given to x - & it's what's here, too)
+    if and? (kind = :label) arNext? :symbol "<=" [
+        arSkip
+        arAssigned (to :string token) arExpression
+        return arWord to :string token
+    ]
+    if arOtherStatement token [
+        given: arState\gave
+        arState\gave: null
+        return given
+    ]
 
     ; x: ...
     if kind = :label [
+        arState\all: 1
         arAssign (to :string token) arExpression
         return null
     ]
@@ -77,7 +105,8 @@ arStatement: function [][
             return null
         ]
         ; (it gives nothing back? That's fine, here)
-        if key? arState\functions word [
+        ; (a parameter with the same name: that one)
+        if and? key? arState\functions word not? or? key? arState\variables word in? word arState\hidden [
             found: get arState\functions word
             if found\result = :nothing [
                 ignored: arCallOurs word
@@ -97,11 +126,14 @@ arStatement: function [][
 
     ; just a value
     arState\at: arState\at - 1
-    arExpression
+    start: arState\at
+    arState\all: 2
+    arHeld token start arExpression
 ]
 
 arIf: function [opposite][
     f: arState\f
+    arState\all: 1
     c: arExpect arExpression :logical "the condition"
     then_: irLabel f "then"
     outside: irLabel f "after"
@@ -169,15 +201,38 @@ arLoop: function [][
 ]
 
 arLoopRange: function [start position][
-    stop: arExpect arExpression :i64 "where `loop` goes to"
-    start: arExpect start :i64 "where `loop` starts from"
-    by: irConst 1
+    ; (loop 1.. .step: 2 10: the step, before where it goes, too)
+    by: null
     if arNext? :attributelabel "step" [
         arSkip
         by: arExpect arExpression :i64 "`.step`"
-        arStopIf (irCompare arState\f "sle" by irConst 0) "`loop`: its `.step` should be positive"
     ]
+    stop: arExpression
+    ; (a..∞: as far as there is)
+    if stop\1 = :f64 [
+        g: arState\f
+        whole: irSelect g (irCompare g "olt" stop irConst 9223372036854774784.0) stop irConst 9223372036854774784.0
+        whole: irSelect g (irCompare g "ogt" whole irConst neg 9223372036854774784.0) whole irConst neg 9223372036854774784.0
+        stop: irCast g "fptosi" whole :i64
+    ]
+    stop: arExpect stop :i64 "where `loop` goes to"
+    start: arExpect start :i64 "where `loop` starts from"
+    if and? (null? by) arNext? :attributelabel "step" [
+        arSkip
+        by: arExpect arExpression :i64 "`.step`"
+    ]
+    switch null? by -> by: irConst 1
+                    -> arStopIf (irCompare arState\f "sle" by irConst 0) "`loop`: its `.step` should be positive"
     names: arTake
+    ; (loop 1..3 => f: as loop 1..3 '& [f &])
+    if and? ((type names) = :symbol) "=>" = to :string names [
+        given: get arState\tokens arState\at
+        if (type given) = :word [
+            arState\tokens: new arState\tokens
+            set arState\tokens arState\at @[given to :word "&"]
+        ]
+        names: to :word "&"
+    ]
     if (type names) = :block [
         if 1 <> size names -> arFail "`loop` with numbers takes just one variable"
         names: first names
@@ -241,6 +296,7 @@ arRestore: function [word earlier][
 
 arReturn: function [][
     v: null
+    arState\all: 1
     unless null? arPeek -> v: arExpression
     ignored: arGiveBack v
     arDead

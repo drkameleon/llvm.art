@@ -22,15 +22,26 @@ arState: #[
     returned: []        ; the types of whatever it returns
     result: null        ; the type it has to return
     dead: false         ; did it just return? Then, what follows is never reached
+    gave: null          ; what a statement of the language's own gave (arOtherStatement), if anything
     loops: []           ; the loops we're in: [where `continue` goes, where `break` goes]
     functions: #[]      ; all of them: name => #[names types result]
     calls: []           ; who calls whom: caller, called, caller, called...
     inferring: false    ; still looking for the types? Then, some may be unknown
     learned: false      ; ...& did we find anything new, that's not what a function returns?
     checked: true       ; should an integer that got too big be an error?
+    wraps: false        ; ...& one that `shl` pushed out of its 64 bits?
     tokens: []          ; what we're reading
     at: 0               ; ...& where we are
     problems: []        ; whatever may go wrong, while it's running
+    where: ""           ; ...& where it is, if whoever's using us knows ("file:line")
+    blocks: 0           ; how many blocks we're in (1: right in the function's)
+    depth: 0            ; how deep in an expression we are (0: a statement's - see arPiped)
+    all: 0              ; may what comes next take all that's left? (1: yes - 2: a statement, see arHeld)
+    allOf: 0            ; ...& the last value of the word we're reading?
+    rest: null          ; (print x y: y - a statement of its own, after all, if x isn't to be called:
+                        ; whatever arLeftover needs to know, to write it)
+    hidden: []          ; (functions we can't see from here: there's something else with their name)
+    pipes: 0            ; (each one's value: in a variable of its own)
 ]
 
 ; -> null, if there's nothing more
@@ -61,13 +72,15 @@ arTake: function [][
 
 ; something else to read for a while: [what we were reading, where]
 arEnter: function [tokens][
-    earlier: @[arState\tokens arState\at]
+    earlier: @[arState\tokens arState\at arState\depth]
     arState\tokens: tokens
     arState\at: 0
+    arState\depth: 0
     earlier
 ]
 
 arLeave: function [earlier][
     arState\tokens: earlier\0
     arState\at: earlier\1
+    arState\depth: earlier\2
 ]

@@ -31,7 +31,13 @@ irFunction: function [p name :string returns params :block][
         count: 0
         current: "entry"
         open: true              ; has the current block ended?
+        source: null            ; where it comes from (as in debug.art)
+        scope: null
+        line: 0
+        now: 0
+        place: ""               ; ...& whatever we write right now
     ]
+    irTraced p f
     set p\signatures name @[returns found\1 found\2]
     set p\functions name f
     f
@@ -49,7 +55,10 @@ irParam: function [f which][
 
 irParamName: function [f i :integer][
     if empty? f\names -> return ~"%p|i|"
-    "%" ++ irQuoted get f\names i
+    name: get f\names i
+    ; (t1, p0: the names of our own values - %"t1" is %t1 - so, another one)
+    if match? name {/^[tp][0-9]+$/} -> name: name ++ ".arg"
+    "%" ++ irQuoted name
 ]
 
 irWrong: function [f message :string][
@@ -92,7 +101,7 @@ irFresh: function [f][
 ; an instruction without a result
 irEmit: function [f line :string][
     unless f\open -> irWrong f ~"block `|f\current|` has already ended: start another one first (irAt)"
-    'f\code ++ "  " ++ line
+    'f\code ++ "  " ++ line ++ f\place
 ]
 
 ; ...with one: it
@@ -160,6 +169,7 @@ irFunctionCode: function [f][
     unless empty? f\linkage -> header: header ++ f\linkage ++ " "
     header: header ++ (irType f\returns) ++ " @" ++ (irQuoted f\name) ++ "(" ++ (join.with:", " params) ++ ") "
     unless empty? f\attributes -> header: header ++ f\attributes ++ " "
+    unless null? f\scope -> header: header ++ "!dbg " ++ f\scope ++ " "
 
     ; (by now, we know everything that each `phi` may come from)
     code: []

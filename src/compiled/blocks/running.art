@@ -30,6 +30,12 @@ blockProgram: function [][
         "ar.extend" :nothing [:pointer :pointer]
     ] [name_ t params] -> set p\signatures name_ @[t params false]
 
+    ; (from C's library)
+    irDeclare p "malloc" :pointer [:i64]
+    irDeclare p "calloc" :pointer [:i64 :i64]
+    irDeclare p "realloc" :pointer [:pointer :i64]
+    irDeclare p "free" :nothing [:pointer]
+
     root: irNote p "!{!\"ar\"}"
     header: irNote p "!{!\"ar.header\", " ++ root ++ ", i64 0}"
     number: irNote p "!{!\"ar.number\", " ++ root ++ ", i64 0}"
@@ -42,10 +48,6 @@ blockRuntime: {
     @"ar.nothing" = internal constant { i64, i64, ptr, ptr } { i64 0, i64 -1, ptr null, ptr null }
     @"ar.blocks" = internal global ptr null
     @"ar.given" = internal global i64 0
-    declare ptr @malloc(i64)
-    declare ptr @calloc(i64, i64)
-    declare ptr @realloc(ptr, i64)
-    declare void @free(ptr)
     declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)
 
     define internal ptr @"ar.make"(i64 %many) {

@@ -58,6 +58,9 @@ arStopIf: function [wrong problem][
 ; (a number for each problem: that's what the running code gives us)
 arStop: function [problem][
     full: arState\name ++ ": " ++ problem
+    unless zero? arState\f\now -> full: full ++ " (line " ++ (to :string arState\f\now) ++ ")"
+    ; (where it is, & then - after a tab - what went wrong)
+    unless empty? arState\where -> full: arState\where ++ "\t" ++ full
     unless in? full arState\problems -> 'arState\problems ++ full
     ignored: irCall arState\f "ar.stop" @[irConst index arState\problems full]
     irUnreachable arState\f
@@ -93,8 +96,9 @@ arNumber: function [v][
 ; for anything that should really be of that type, & not just close
 arExpect: function [v t what][
     if v\1 = t -> return v
+    ; (not known yet: it will be, the next time round)
+    if arState\inferring -> return switch null? t -> v -> @["poison" t]
     if or? (null? v\1) null? t -> return arConvert v t
-    if arState\inferring -> return @["poison" t]
     other: arOtherConversion v t
     unless null? other -> return other
     arFail what ++ " should be " ++ (arTypeName t) ++ ", not " ++ arTypeName v\1

@@ -75,6 +75,23 @@ define :program [
         irDeclare \drafted (to :string name) returns params
     ]
 
+    source: method [file :string][
+        ;; description: « the file it comes from, for debuggers: for all the routines that come next (see also: the `place` & `watch` of a routine)
+        ;; returns: :nothing
+        ;; example: {
+        ;;      demo: program 'demo!
+        ;;      demo\source "demo.toy"
+        ;;      f: demo\routine 'twice [n :i64] :i64!
+        ;;      f\place 1 1
+        ;;      n: f\variable :i64 f\param 'n
+        ;;      f\watch 'n n
+        ;;      f\place 2 5
+        ;;      f\give n + n
+        ;; }
+        full: (absolute? file)? -> file -> join.path @[path\current file]
+        irSource \drafted (extract.basename full) extract.directory full
+    ]
+
     ir: method [][
         ;; description: « get program's IR, as LLVM sees it
         ;; returns: :string
@@ -120,12 +137,17 @@ define :program [
 
     runWith: method [given :dictionary][
         ;; description: « same as `run`, with functions of ours that it may call: each one under the name it has in there, as a `callback`
+        ;; options: [
+        ;;      from: :string :literal :block « other libraries it needs, as with `foreign` (e.g. "sqlite3")
+        ;; ]
         ;; returns: :dictionary
         ;; example: {
         ;;      native: demo\runWith #[
         ;;          ask: callback [n :i64] :i64 function [n][ n * 3 ]
         ;;      ]!
         ;; }
+
+        libraries: (attr 'from) ?? []
 
         ; (a copy of it: the JIT keeps what it gets)
         copy_: \llvm\cloneModule \opened
@@ -139,6 +161,14 @@ define :program [
         generator: null
         \fine \llvm\orcCreateDynamicLibrarySearchGeneratorForProcess 'generator (\llvm\orcLLJITGetGlobalPrefix jit) null null
         \llvm\orcJITDylibAddGenerator main generator
+        unless block? libraries -> libraries: @[libraries]
+        loop libraries 'library ->
+            \llvm\orcJITDylibAddGenerator main \reached jit to :string library
+
+        ; (Arturo lets go of a callback as soon as nobody has it:
+        ; so, we do - for as long as it may be called)
+        unless key? \llvm "kept" -> \llvm\kept: #[]
+        \llvm\kept\[to :string jit]: given
         loop given [name address] ->
             \provide jit main name address
 
@@ -198,6 +228,12 @@ define :program [
         \write object
         files: join.with:" " map @[object] ++ others 'one -> ~{"|one|"}
         result: execute.code ~{cc |files| -o "|file|" 2>&1}
+
+        ; (macOS leaves what's for debuggers in the object file: let's keep it)
+        if and? -> zero? result\code
+                -> and? -> sys\os = 'macos
+                        -> contains? \ir "!llvm.dbg.cu = " ->
+            result: execute.code ~{dsymutil "|file|" 2>&1}
         delete object
         unless zero? result\code -> throw.as: llvmFailed strip result\output
     ]
@@ -205,7 +241,10 @@ define :program [
     close: method [][
         ;; description: « let go of it - & of whatever `run` has given us: it can't be called anymore (nothing happens, if it's closed already)
         unless \closed [
-            loop \jits 'jit -> \fine \llvm\orcDisposeLLJIT jit
+            loop \jits 'jit [
+                \llvm\kept: remove.key \llvm\kept to :string jit
+                \fine \llvm\orcDisposeLLJIT jit
+            ]
             unless null? \handle -> \llvm\disposeModule \handle
             \here\close
             \llvm\orcDisposeThreadSafeContext \shared
@@ -372,6 +411,23 @@ define :program [
 
         params: flatten.once map.with:'i types 'one -> @[to :word (empty? names\[i])? -> ~"a|i|" -> names\[i] one]
         foreign address params returns
+    ]
+
+    ; a library: somewhere to look for functions
+    ; ("sqlite3" -> libsqlite3.dylib, libsqlite3.so.0, sqlite3.dll...)
+    reached: method [jit library][
+        names: case sys\os [
+            'macos -> [~"lib|library|.dylib" ~"/opt/homebrew/lib/lib|library|.dylib" ~"/usr/local/lib/lib|library|.dylib"]
+            'windows -> [~"|library|.dll" ~"lib|library|.dll"]
+            any -> @[~"lib|library|.so"] ++ map 9..0 'version -> ~"lib|library|.so.|version|"
+        ]
+        loop @[library] ++ @names 'name [
+            generator: null
+            problem: \llvm\orcCreateDynamicLibrarySearchGeneratorForPath 'generator name (\llvm\orcLLJITGetGlobalPrefix jit) null null
+            if null? problem -> return generator
+            \llvm\disposeErrorMessage \llvm\getErrorMessage problem
+        ]
+        throw.as: llvmFailed ~"there's no library called |library|"
     ]
 
     ; a function of ours -> one the program can call

@@ -13,6 +13,7 @@
 ; of them - are all we have: so, it's mostly a no
 
 import relative "blocks/entry.art"!
+import relative "outside.art"!
 
 compiledFailed: to :errorKind "Can't Compile"
 
@@ -39,10 +40,18 @@ arStart: function [name_][
     null
 ]
 
+; (what's in a block has no lines)
+arWhere: function [token][ null ]
+
 arNewVariable: function [word t][ blockVariable word t ]
 arResult: function [types][ blockResult types ]
 arEnded: function [][ arStop "it ended, without giving anything back" ]
-arOutside: function [][ blockProgram ]
+arOutside: function [][
+    blockProgram
+    outsideProgram
+]
+arOtherDefinition: function [code_ at_][ outsideDefinition code_ at_ ]
+arOtherArgument: function [word v t][ outsideArgument word v t ]
 
 arUntyped: function [name_][
     arFail "what type is `" ++ name_ ++ "`? e.g. [" ++ name_ ++ " :integer]"
@@ -60,13 +69,19 @@ arOtherConversion: function [v t][
     if and? (v\1 = blockEmpty) blockType? t -> return blockValue (blockHeader v) t
     null
 ]
+arAssigned: function [name_ v][ arAssign name_ v ]
 arOtherOperator?: function [op][ op = "++" ]
+arOtherBuiltin: function [word v][ null ]
+
 arOtherOperation: function [op a b][
     if op = "++" -> return blockJoin a b
     if or? (blockType? a\1) blockType? b\1 ->
         arFail "`" ++ op ++ "` doesn't work with " ++ (arTypeName a\1) ++ " & " ++ (arTypeName b\1) ++ ": only one by one (see: `map`, `fold`)"
     null
 ]
+arHeld: function [token start v][ v ]
+arHeldTerm: function [token start v][ v ]
+arLeftover: function [rest][ null ]
 arOtherStatement: function [token][
     if (type token) = :word [
         if in? to :string token ["print" "prints"] ->
