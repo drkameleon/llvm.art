@@ -59,6 +59,23 @@ arAssign: function [word v][
 ]
 
 arStatement: function [][
+    into: arState\into
+    if null? into -> return arOneStatement
+    ; (@[1 loop 1..3 'x [ x ] 4]: 1 1 2 3 4 - so, a loop has nothing of its
+    ; own to give: whatever's in it has)
+    token: arPeek
+    through: false
+    if (type token) = :word -> through: in? to :string token ["if" "unless" "loop" "while" "until"]
+    unless through -> arState\into: null
+    v: arOneStatement
+    arState\into: into
+    unless or? arState\dead null? v [
+        unless through -> ignored: arGathered into v
+    ]
+    v
+]
+
+arOneStatement: function [][
     token: arTake
     ignored: arWhere token
     kind: type token

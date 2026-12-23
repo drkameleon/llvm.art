@@ -37,6 +37,15 @@ arReals: #[
 ]
 
 arExpression: function [][
+    ; (whatever's in there is part of this value: nothing of its own)
+    into: arState\into
+    arState\into: null
+    v: arEntire
+    arState\into: into
+    v
+]
+
+arEntire: function [][
     arState\depth: arState\depth + 1
     v: arOperand
     arState\depth: arState\depth - 1

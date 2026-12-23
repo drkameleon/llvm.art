@@ -41,6 +41,7 @@ arState: #[
     rest: null          ; (print x y: y - a statement of its own, after all, if x isn't to be called:
                         ; whatever arLeftover needs to know, to write it)
     hidden: []          ; (functions we can't see from here: there's something else with their name)
+    into: null          ; where the value of every statement goes, if anywhere (see arGathered)
     pipes: 0            ; (each one's value: in a variable of its own)
 ]
 
