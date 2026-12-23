@@ -148,10 +148,13 @@ arOneStatement: function [][
     arHeld token start arExpression
 ]
 
+; (whoever's using us may know what else is true, or false: if 1 [...])
+arCondition: function [v][ arExpect (arOtherCondition v) :logical "the condition" ]
+
 arIf: function [opposite][
     f: arState\f
     arState\all: 1
-    c: arExpect arExpression :logical "the condition"
+    c: arCondition arExpression
     then_: irLabel f "then"
     outside: irLabel f "after"
     switch opposite -> irBranch f c outside then_
@@ -172,7 +175,7 @@ arWhile: function [][
     arAt again
     unless (type condition) = :block -> arFail "`while` takes its condition in a block"
     c: irConst true
-    unless empty? condition -> c: arExpect (arInside condition) :logical "the condition"
+    unless empty? condition -> c: arCondition arInside condition
     irBranch f c inside outside
     arAt inside
     arRepeated again outside

@@ -149,9 +149,10 @@ irReverse: function [f marks :block][
         upto: start - 1
         j: j - 1
     ]
-    kept: []
-    if upto >= 0 -> kept: slice f\code 0 upto
-    f\code: kept ++ pieces
+    ; (as many lines as there were: right where they are - whatever comes before
+    ; them, which may be a lot, stays as it is)
+    code: f\code
+    loop.with:'i pieces 'line -> set code upto + 1 + i line
 ]
 
 ;---------------------------

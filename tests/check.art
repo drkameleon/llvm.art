@@ -148,6 +148,27 @@ irReturn f irConst 1
 check "mistakes: after the end" fails? "has already ended" [irReturn f irConst 1]
 
 ;---------------------------
+; Moving code around
+;---------------------------
+
+; (three pieces, the first of them longer: the last one goes first - & what
+; was there before them stays where it was)
+p: irProgram "moved"
+f: irFunction p "moved" :i64 [a :i64]
+a: irParam f 'a
+ignored: irBinary f "add" a irConst 1
+marks: @[irMark f]
+ignored: irBinary f "mul" a irConst 21
+ignored: irBinary f "mul" a irConst 22
+marks: marks ++ irMark f
+marks: marks ++ irMark f
+ignored: irBinary f "sub" a irConst 4
+irReverse f marks
+irReturn f a
+check "moving code: the last piece first" [", 1" ", 4" ", 21" ", 22"] =
+    map select f\code 'line -> contains? line " = " 'line -> last.n:(size last split.by:"," line) + 1 line
+
+;---------------------------
 ; Names
 ;---------------------------
 

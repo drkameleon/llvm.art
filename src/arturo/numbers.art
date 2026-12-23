@@ -61,8 +61,20 @@ arStop: function [problem][
     unless zero? arState\f\now -> full: full ++ " (line " ++ (to :string arState\f\now) ++ ")"
     ; (where it is, & then - after a tab - what went wrong)
     unless empty? arState\where -> full: arState\where ++ "\t" ++ full
-    unless in? full arState\problems -> 'arState\problems ++ full
-    ignored: irCall arState\f "ar.stop" @[irConst index arState\problems full]
+    ; (each one, once: & where it is - without looking for it among all of them)
+    unless key? arState "stops" -> set arState "stops" #[]
+    stops: get arState "stops"
+    known: false
+    if key? stops full -> if (get stops full) < size arState\problems -> known: full = get arState\problems get stops full
+    unless known [
+        i: index arState\problems full
+        if null? i [
+            i: size arState\problems
+            'arState\problems ++ full
+        ]
+        set stops full i
+    ]
+    ignored: irCall arState\f "ar.stop" @[irConst get stops full]
     irUnreachable arState\f
 ]
 

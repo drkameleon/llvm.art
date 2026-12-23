@@ -45,6 +45,7 @@
 ;   arOtherLoop v position      loop [1 2 3] 'x [...]
 ;   arOtherTo t v               to :string ...
 ;   arOtherConversion v t       from one type to another
+;   arOtherCondition v          if v: ... (the usual: v itself - a :logical, that is)
 ;   arAssigned name v           x: <= ... (as `arAssign` - or something else first)
 ;   arOtherOperator? op         ++
 ;   arOtherOperation op a b     ...& what it does (null: the usual)

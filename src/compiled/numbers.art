@@ -72,6 +72,7 @@ arOtherConversion: function [v t][
 arAssigned: function [name_ v][ arAssign name_ v ]
 arOtherOperator?: function [op][ op = "++" ]
 arOtherBuiltin: function [word v][ null ]
+arOtherCondition: function [v][ v ]
 
 arOtherOperation: function [op a b][
     if op = "++" -> return blockJoin a b

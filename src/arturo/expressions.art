@@ -417,7 +417,7 @@ arPiece: function [][
 ; this, or that - with the value they give: null, if they don't
 arChoice: function [condition][
     f: arState\f
-    c: arExpect condition :logical "the condition"
+    c: arCondition condition
     yes: irLabel f "yes"
     given: irLabel f "given"
     no: irLabel f "no"
