@@ -60,6 +60,11 @@ arEntire: function [][
 ; attributes: f.by: 2 x a b - with one term, for an attribute's value)
 arPiped: function [v][
     arSkip
+    ; (x | <=: just x)
+    if arNext? :symbol "<=" [
+        arSkip
+        return v
+    ]
     arState\pipes: arState\pipes + 1
     name_: "pipe." ++ to :string arState\pipes
     arAssign name_ v
