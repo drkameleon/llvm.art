@@ -73,8 +73,14 @@ arPiped: function [v][
     while [j < size tokens][
         kind: type get tokens j
         switch kind = :attribute -> j: j + 1 [
-            switch kind = :attributelabel -> j: j + 2
-                                          -> break
+            unless kind = :attributelabel -> break
+            j: j + 2
+            ; (f.by: (a)? -> 1 -> 2: up to there)
+            if j < size tokens -> if and? [symbol? get tokens j]["?" = to :string get tokens j] [
+                j: j + 1
+                loop 1..2 'branch -> if j < size tokens ->
+                    switch and? [symbol? get tokens j]["->" = to :string get tokens j] -> j: j + 2 -> j: j + 1
+            ]
         ]
     ]
     if j > size tokens -> j: size tokens

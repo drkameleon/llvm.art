@@ -56,8 +56,9 @@ irParam: function [f which][
 irParamName: function [f i :integer][
     if empty? f\names -> return ~"%p|i|"
     name: get f\names i
-    ; (t1, p0: the names of our own values - %"t1" is %t1 - so, another one)
-    if match? name {/^[tp][0-9]+$/} -> name: name ++ ".arg"
+    ; (t1, p0: the names of our own values - %"t1" is %t1 - so, another one; &
+    ; `entry`: that's where every function starts)
+    if match? name {/^([tp][0-9]+|entry)$/} -> name: name ++ ".arg"
     "%" ++ irQuoted name
 ]
 

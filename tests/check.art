@@ -177,6 +177,10 @@ p: irProgram "names"
 f: irFunction p "minus" :i64 [t1 :i64 p0 :i64]
 irReturn f irBinary f "sub" irParam f 't1 irParam f 'p0
 check "names: a parameter called t1" contains? irCode p {%t1 = sub i64 %"t1.arg", %"p0.arg"}
+p: irProgram "names"
+f: irFunction p "g" :i64 [entry :i64]
+irReturn f irParam f 'entry
+check "names: a parameter called entry" contains? irCode p "entry.arg"
 set irNames "*node" "ptr"
 check "names: a type of our own" "ptr" = irType "*node"
 check "names: a type, as LLVM has it" "x86_fp80" = irType "x86_fp80"
