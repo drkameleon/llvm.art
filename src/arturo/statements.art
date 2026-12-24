@@ -178,10 +178,12 @@ arWhile: function [][
     irJump f again
     arAt again
     unless (type condition) = :block -> arFail "`while` takes its condition in a block"
+    began: size f\code
     c: irConst true
     unless empty? condition -> c: arCondition arInside condition
     irBranch f c inside outside
     arAt inside
+    ignored: arOtherRepeated began
     arRepeated again outside
     irJump f again
     arAt outside
@@ -192,7 +194,9 @@ arRepeated: function [next_ outside][
     loops: arState\loops
     ; (what's repeated, too: for whoever wants to know)
     arState\loops: loops ++ @[@[next_ outside arPeek]]
+    began: size arState\f\code
     ignored: arBody
+    if arState\f\open -> ignored: arOtherRepeated began
     arState\loops: loops
 ]
 

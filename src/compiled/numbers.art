@@ -73,6 +73,7 @@ arOtherConversion: function [v t][
 arAssigned: function [name_ v][ arAssign name_ v ]
 arOtherOperator?: function [op][ op = "++" ]
 arOtherMissing: function [what][ null ]
+arOtherRepeated: function [from][ null ]
 arOtherBuiltin: function [word v][ null ]
 arOtherCondition: function [v][ v ]
 

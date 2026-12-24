@@ -52,6 +52,7 @@
 ;   arOtherOperator? op         ++
 ;   arOtherOperation op a b     ...& what it does (null: the usual)
 ;   arOtherMissing what         f x, when x gives nothing back (null: an error)
+;   arOtherRepeated from        that's what a loop repeats, from that line of the code on (what `while` asks; its body)
 ;   arOtherBuiltin word values  neg, not, shl...: for values of other types (null: the usual)
 ;
 ; & the program needs a function to call, when something goes wrong:
