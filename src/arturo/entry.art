@@ -51,6 +51,7 @@
 ;   arAssigned name v           x: <= ... (as `arAssign` - or something else first)
 ;   arOtherOperator? op         ++
 ;   arOtherOperation op a b     ...& what it does (null: the usual)
+;   arOtherMissing what         f x, when x gives nothing back (null: an error)
 ;   arOtherBuiltin word values  neg, not, shl...: for values of other types (null: the usual)
 ;
 ; & the program needs a function to call, when something goes wrong:

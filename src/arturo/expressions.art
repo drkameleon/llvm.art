@@ -207,8 +207,10 @@ arInside: function [tokens][
 ]
 
 arNeeded: function [v what][
-    if null? v -> arFail what ++ " should give a value"
-    v
+    unless null? v -> return v
+    other: arOtherMissing what
+    if null? other -> arFail what ++ " should give a value"
+    other
 ]
 
 arWord: function [word][
