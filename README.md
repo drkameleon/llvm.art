@@ -265,7 +265,7 @@ print native\fib 32             ; 2178309
 
 - **values**: `:integer`, `:floating`, `:logical` & blocks of numbers (below). Parameters need a type; for everything else, it's found out
 - **functions** may call themselves & each other - & what's outside, if they know about it (below)
-- **code**: `if` `unless` `switch` `(x)? -> a -> b` `c ? -> a -> b` `while` `loop a..b` (`loop 1.. .step: 2 b`, too) `loop xs` (& `.with`) `break` `continue` `return`, `x: ...`, `x: <= ...`, `inc 'x`, `'x + 1`, pipes (`n | mul 3 | add 1`)
+- **code**: `if` `unless` `switch` `(x)? -> a -> b` `c ? -> a -> b` `while` `loop a..b` (`loop 1.. .step: 2 b` & `loop 1..3 []`, too) `loop xs` (& `.with`) `break` `continue` `return`, `x: ...`, `x: <= ...`, `inc 'x`, `'x + 1`, pipes (`n | mul 3 | add 1`)
 - **words**: the operators (& their names), `and? or? xor? not? nand? nor? xnor?` (with values or blocks: `and? n > 1 [n < 10]`), `neg inc dec abs zero? positive? negative? even? odd?`, `floor ceil round sqrt exp ln sin cos tan` (& co.), `and or xor not shl shr`, `to :integer` `to :floating`, `pi` `epsilon`
 
 Anything else? You'll know when it's being compiled, not when it's called.

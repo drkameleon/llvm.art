@@ -259,9 +259,17 @@ arLoopRange: function [start position][
         names: to :word "&"
     ]
     if (type names) = :block [
-        if 1 <> size names -> arFail "`loop` with numbers takes just one variable"
-        names: first names
+        if 1 < size names [
+            items: arRangeItems start stop by
+            if null? items -> arFail "`loop` with numbers takes just one variable"
+            arState\at: arState\at - 1
+            unless arOtherLoop items position -> arFail "`loop` with numbers takes just one variable"
+            return null
+        ]
+        ; (loop 1..3 [][...]: so many times)
+        names: switch empty? names -> to :word "loop.none" -> first names
     ]
+    if in? to :string names ["ø" "∅"] -> names: to :word "loop.none"
     word: to :string names
 
     ; (a range has at least one number in it - & may go down, too)

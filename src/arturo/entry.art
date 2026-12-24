@@ -44,6 +44,7 @@
 ;   arOtherTerm token           a value we don't know
 ;   arOtherWord word            ...or a word
 ;   arOtherLoop v position      loop [1 2 3] 'x [...]
+;   arRangeItems a b step       loop 1..10 [x y]: what to loop through (null: no idea)
 ;   arOtherTo t v               to :string ...
 ;   arOtherConversion v t       from one type to another
 ;   arOtherCondition v          if v: ... (the usual: v itself - a :logical, that is)

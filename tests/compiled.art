@@ -96,6 +96,12 @@ code: [
         loop 1.. .step: 3 n 'i -> total: total + i
         total
     ]
+    repeating: function [n :integer][
+        total: 0
+        loop 1..n [] -> total: total + 2
+        loop 1..n ø [ total: total + 1 ]
+        total
+    ]
     areas: function [x :floating][ (asinh x) + (acosh x) + atanh x / 9 ]
     ; (as large as they get)
     large: function [n :integer][ 1469598103934665603 + n ]
@@ -261,6 +267,7 @@ loop [
     "oneOf" [true]
     "oneOf" [false]
     "stepping" [20]
+    "repeating" [4]
     "areas" [2.0]
     "large" [5]
     "t1" [5 3]

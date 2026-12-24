@@ -93,3 +93,4 @@ arOtherStatement: function [token][
     blockStatement token
 ]
 arOtherLoop: function [v position][ blockLoop v position ]
+arRangeItems: function [start stop by][ null ]
