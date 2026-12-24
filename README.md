@@ -368,7 +368,7 @@ arturo tests/examples.art
 arturo tests/missing.art            # (where there's no LLVM)
 ```
 
-They all run on every push: on Linux (amd64 & arm64) and macOS (Apple Silicon & Intel), with the latest Arturo release & LLVM 18 or newer - and, on Linux, without any LLVM at all.
+They all run on every push: on Linux (amd64 & arm64) and macOS (Intel), with the latest Arturo release & LLVM 18 or newer - and, on Linux, without any LLVM at all.
 
 `src/native/bindings.art` & `src/native/constants.art` are written by `tools/bindings.art`, from LLVM's own headers.
 
