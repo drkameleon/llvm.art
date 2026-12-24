@@ -98,13 +98,17 @@ arOneStatement: function [][
         return null
     ]
     ; 'x + 1
+    ; (just 'x: a value)
     if kind = :literal [
-        word: to :string token
-        op: arTake
-        unless arOperator? to :string op -> arFail "what should we do with '" ++ word ++ "?"
-        right: arExpression
-        arAssign word arOperation (to :string op) (arWord word) right
-        return null
+        changes: false
+        if arState\at < size arState\tokens -> changes: arOperator? to :string get arState\tokens arState\at
+        if changes [
+            word: to :string token
+            op: arTake
+            right: arExpression
+            arAssign word arOperation (to :string op) (arWord word) right
+            return null
+        ]
     ]
     if kind = :word [
         word: to :string token
@@ -186,7 +190,8 @@ arWhile: function [][
 ; the body of a loop
 arRepeated: function [next_ outside][
     loops: arState\loops
-    arState\loops: loops ++ @[@[next_ outside]]
+    ; (what's repeated, too: for whoever wants to know)
+    arState\loops: loops ++ @[@[next_ outside arPeek]]
     ignored: arBody
     arState\loops: loops
 ]
