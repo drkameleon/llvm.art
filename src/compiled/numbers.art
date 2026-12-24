@@ -53,6 +53,7 @@ arOutside: function [][
 arOtherDefinition: function [code_ at_][ outsideDefinition code_ at_ ]
 arOtherArgument: function [word v t][ outsideArgument word v t ]
 
+arUntold: function [name_][ null ]
 arUntyped: function [name_][
     arFail "what type is `" ++ name_ ++ "`? e.g. [" ++ name_ ++ " :integer]"
 ]

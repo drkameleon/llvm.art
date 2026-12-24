@@ -163,6 +163,17 @@ arInfer: function [definitions][
             ]
         ]
         if arState\learned -> learning: true
+        ; (stuck? One of them may be anything, for whoever's using us)
+        unless learning -> loop definitions 'one [
+            found: get arState\functions one\0
+            if and? (not? learning) null? found\result [
+                found\result: arUntold one\0
+                unless null? found\result [
+                    set arState\functions one\0 found
+                    learning: true
+                ]
+            ]
+        ]
     ]
     arState\inferring: false
     loop definitions 'one [
