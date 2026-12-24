@@ -101,7 +101,11 @@ arOneStatement: function [][
     ; (just 'x: a value)
     if kind = :literal [
         changes: false
-        if arState\at < size arState\tokens -> changes: arOperator? to :string get arState\tokens arState\at
+        if arState\at < size arState\tokens [
+            op: to :string get arState\tokens arState\at
+            ; ('x = y: that's just a value, too)
+            unless in? op ["=" "<>" "<" ">" "=<" ">="] -> changes: arOperator? op
+        ]
         if changes [
             word: to :string token
             op: arTake

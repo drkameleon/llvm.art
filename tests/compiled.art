@@ -507,6 +507,7 @@ loop [
     "it can't take that type"   [f: function [xs [:string]][ size xs ]]
     "all numbers should be"     [f: function [n :integer][ [1 2.5] ]]
     "what's `n` for, in a block" [f: function [n :integer][ [n 2] ]]
+    "what's `n` for, in there"  [f: function [n :integer][ 'n = 3  n ]]
     "either :integer or :floating" [f: function [n :integer][ map 1..n 'i -> i > 2 ]]
     "what's being added should be :integer" [f: function [n :integer][ xs: [1 2]  'xs ++ 1.5  xs ]]
     "what goes in the block should be :floating" [f: function [n :integer][ xs: [1.5 2.5]  xs\0: n  xs ]]
