@@ -529,6 +529,6 @@ loop [
     "there's no loop"           [f: function [n :integer][ break  n ]]
     "doesn't work with :integer & :logical" [f: function [n :integer][ n + true ]]
     "missing at the end"        [f: function [n :integer][ 1 + ]]
-    "missing at the end"        [f: function [n :integer][ 'n ]]
+    "what's `n` for"            [f: function [n :integer][ 'n ]]
 ] [words code] ->
     check ~"no: |words|" fails? compiledFailed words [ compiled code ]
