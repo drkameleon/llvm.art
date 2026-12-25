@@ -76,6 +76,7 @@ arStatement: function [][
 ]
 
 arOneStatement: function [][
+    arState\began: arState\at
     token: arTake
     ignored: arWhere token
     kind: type token

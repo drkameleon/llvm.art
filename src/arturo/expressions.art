@@ -105,7 +105,10 @@ arOperand: function [][
     arState\allOf: all_
     from: arState\at
     left: arTerm
-    if all_ = 1 -> left: arHeldTerm (get arState\tokens from) from left
+    if in? all_ [1 3] [
+        arState\spare: all_ = 3
+        left: arHeldTerm (get arState\tokens from) from left
+    ]
     arState\allOf: 0
     if arNext? :symbol "!" -> arSkip
     token: arPeek
@@ -117,7 +120,7 @@ arOperand: function [][
 
     ; (what's on the right, goes first)
     middle: irMark arState\f
-    if all_ > 0 -> arState\all: 1
+    if all_ > 0 -> arState\all: (all_ = 3)? -> 3 -> 1
     right: arExpression
     irReverse arState\f @[start middle]
     arOperation op left right
@@ -128,12 +131,24 @@ arValues: function [count][
     marks: []
     found: []
     all_: arState\allOf
+    exact: arState\exact
     arState\allOf: 0
+    arState\exact: false
+    waiting: arState\waiting
+    waitsIn: arState\waitsIn
+    here: size arState\tokens
+    more: 0
+    if waitsIn = here -> more: waiting
+    arState\waitsIn: here
     while [count > size found][
+        arState\waiting: more + (count - size found) - 1
         'marks ++ irMark arState\f
-        if all_ > 0 -> if count = 1 + size found -> arState\all: 1
+        if exact -> arState\all: 3
+        if count = 1 + size found -> arState\all: (all_ = 2)? -> 1 -> all_
         'found ++ @[arExpression]
     ]
+    arState\waiting: waiting
+    arState\waitsIn: waitsIn
     if count > 1 -> irReverse arState\f marks
     found
 ]
@@ -205,7 +220,13 @@ arWritten: function [token][
 ; just one value, in a block
 arInside: function [tokens][
     earlier: arEnter tokens
+    rest: arState\rest
+    arState\rest: null
+    arState\all: 1
     v: arExpression
+    ; (it wasn't a function, after all? Then, what's left)
+    unless null? arState\rest -> v: arLeftover arState\rest ++ @[v]
+    arState\rest: rest
     ; (while inferring, we may not know yet what each word takes: the next round will)
     unless or? arState\inferring null? arPeek -> arFail "one value is enough: what's `" ++ (arWritten arPeek) ++ "` for?"
     arLeave earlier
@@ -234,6 +255,7 @@ arWord: function [word][
             other: arOtherWord word
             unless null? other -> return other
         ]
+        arState\exact: true
         return arBuiltin word arValues get arBuiltins word
     ]
     if key? arReals word [
@@ -277,6 +299,7 @@ arWord: function [word][
 arCallOurs: function [word][
     found: get arState\functions word
     'arState\calls ++ @[arState\name word]
+    arState\exact: true
     given: arValues size found\types
     checked: []
     loop.with:'i given 'v ->

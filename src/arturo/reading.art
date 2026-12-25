@@ -27,6 +27,9 @@ arState: #[
     functions: #[]      ; all of them: name => #[names types result]
     calls: []           ; who calls whom: caller, called, caller, called...
     inferring: false    ; still looking for the types? Then, some may be unknown
+    began: 0            ; where the statement we're in started
+    waiting: 0          ; how many more values are needed, by whoever this one's for
+    waitsIn: 0          ; (...in which code: its size)
     learned: false      ; ...& did we find anything new, that's not what a function returns?
     checked: true       ; should an integer that got too big be an error?
     wraps: false        ; ...& one that `shl` pushed out of its 64 bits?
@@ -36,7 +39,10 @@ arState: #[
     where: ""           ; ...& where it is, if whoever's using us knows ("file:line")
     blocks: 0           ; how many blocks we're in (1: right in the function's)
     depth: 0            ; how deep in an expression we are (0: a statement's - see arPiped)
-    all: 0              ; may what comes next take all that's left? (1: yes - 2: a statement, see arHeld)
+    all: 0              ; may what comes next take all that's left? (1: yes - 2: a statement, see arHeld -
+                        ; 3: only what nobody else is waiting for)
+    spare: false        ; ...that one: 3?
+    exact: false        ; will the next arValues read all the values there are, for a call?
     allOf: 0            ; ...& the last value of the word we're reading?
     rest: null          ; (print x y: y - a statement of its own, after all, if x isn't to be called:
                         ; whatever arLeftover needs to know, to write it)
@@ -73,10 +79,12 @@ arTake: function [][
 
 ; something else to read for a while: [what we were reading, where]
 arEnter: function [tokens][
-    earlier: @[arState\tokens arState\at arState\depth]
+    earlier: @[arState\tokens arState\at arState\depth arState\waiting arState\began]
     arState\tokens: tokens
     arState\at: 0
     arState\depth: 0
+    arState\waiting: 0
+    arState\began: 0
     earlier
 ]
 
@@ -84,4 +92,6 @@ arLeave: function [earlier][
     arState\tokens: earlier\0
     arState\at: earlier\1
     arState\depth: earlier\2
+    arState\waiting: earlier\3
+    arState\began: earlier\4
 ]
