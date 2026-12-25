@@ -72,6 +72,7 @@ arFunction: function [name_ body f][
     arState\variables: #[]
     arState\hidden: []
     arState\returned: []
+    arState\unsure: false
     arState\result: found\result
     arState\dead: false
     arState\loops: []
@@ -92,6 +93,11 @@ arFunction: function [name_ body f][
         return null
     ]
     if null? last_ [
+        ; (it does give something back: we'll know what, some other round)
+        if and? arState\unsure empty? arState\returned [
+            irUnreachable f
+            return null
+        ]
         ; (it should have given something back, by now)
         switch or? (empty? arState\returned) (first arState\returned) = :nothing [
             ignored: arGiveBack null

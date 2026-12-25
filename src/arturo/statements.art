@@ -20,13 +20,7 @@ arBlock: function [tokens][
     place: f\place
     last_: null
     while [not? null? arPeek][
-        arState\rest: null
         last_: arStatement
-        unless null? arState\rest [
-            rest: arState\rest
-            arState\rest: null
-            unless arState\dead -> last_: arLeftover rest
-        ]
     ]
     arLeave earlier
     arState\blocks: arState\blocks - 1
@@ -58,7 +52,22 @@ arAssign: function [word v][
     unless null? p -> irStore arState\f (arExpect v p\2 "`" ++ word ++ "`") p
 ]
 
+; (& if there's something left of it, once it's been run - see arLeftover - it's right
+; there: this one may very well be just a part of another one)
 arStatement: function [][
+    outer: arState\rest
+    arState\rest: null
+    v: arWholeStatement
+    unless null? arState\rest [
+        rest: arState\rest
+        arState\rest: null
+        unless arState\dead -> v: arLeftover rest
+    ]
+    arState\rest: outer
+    v
+]
+
+arWholeStatement: function [][
     into: arState\into
     if null? into -> return arOneStatement
     ; (@[1 loop 1..3 'x [ x ] 4]: 1 1 2 3 4 - so, a loop has nothing of its
@@ -347,7 +356,8 @@ arReturn: function [][
 arGiveBack: function [v][
     t: :nothing
     unless null? v -> t: v\1
-    unless null? t -> 'arState\returned ++ t
+    switch null? t -> arState\unsure: true
+                   -> 'arState\returned ++ t
     wanted: arState\result
     if arState\inferring [
         irUnreachable arState\f

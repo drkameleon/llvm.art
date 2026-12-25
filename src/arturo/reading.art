@@ -20,6 +20,7 @@ arState: #[
     name: ""            ; its name
     variables: #[]      ; its variables: name => pointer
     returned: []        ; the types of whatever it returns
+    unsure: false       ; ...or does it return something we know nothing about, yet?
     result: null        ; the type it has to return
     dead: false         ; did it just return? Then, what follows is never reached
     gave: null          ; what a statement of the language's own gave (arOtherStatement), if anything

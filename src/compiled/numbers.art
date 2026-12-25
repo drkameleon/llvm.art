@@ -85,6 +85,7 @@ arOtherOperation: function [op a b][
 ]
 arHeld: function [token start v][ v ]
 arHeldTerm: function [token start v][ v ]
+arTakesOne?: function [word][ false ]
 arLeftover: function [rest][ null ]
 arGathered: function [into v][ null ]
 arOtherStatement: function [token][

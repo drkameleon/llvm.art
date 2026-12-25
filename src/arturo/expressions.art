@@ -163,6 +163,11 @@ arTooBig?: function [digits][
     d > limit
 ]
 
+; (one that's not the last one, whoever it's for)
+arPlainTerm: function [][
+    arState\allOf: 0
+    arTerm
+]
 arTerm: function [][
     token: arTake
     kind: type token
@@ -194,7 +199,9 @@ arTerm: function [][
         return v
     ]
     if kind = :word [
+        if arState\allOf > 0 -> if arTakesOne? to :string token -> arState\all: arState\allOf
         v: arWord to :string token
+        arState\all: 0
         ; (x ? -> this -> that)
         if and? (arNext? :symbol "?") (arState\at + 1) < size arState\tokens [
             after: get arState\tokens arState\at + 1
