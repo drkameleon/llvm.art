@@ -42,8 +42,7 @@ irType: function [t][
         return t
     ]
     if (type t) = :block -> return irTypeOfMany t
-    name: ~"|t|"
-    if prefix? name ":" -> name: slice name 1 (size name) - 1
+    name: to :string t
     unless key? irNames name -> irFail "there's no such type, in LLVM: " ++ name
     get irNames name
 ]
