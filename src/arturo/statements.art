@@ -79,7 +79,10 @@ arWholeStatement: function [][
     through: false
     if (type token) = :word -> through: in? to :string token ["if" "unless" "loop" "while" "until"]
     unless through -> arState\into: null
+    valued: arState\valued
+    arState\valued: true
     v: arOneStatement
+    arState\valued: valued
     arState\into: into
     unless or? arState\dead null? v [
         unless through -> ignored: arGathered into v
@@ -90,6 +93,7 @@ arWholeStatement: function [][
 arOneStatement: function [][
     arState\began: arState\at
     token: arTake
+    arState\beganWith: token
     ignored: arWhere token
     kind: type token
     ; (x: <= ...: given to x - & it's what's here, too)
@@ -147,7 +151,10 @@ arOneStatement: function [][
         if and? key? arState\functions word not? or? key? arState\variables word in? word arState\hidden [
             found: get arState\functions word
             if found\result = :nothing [
-                arNothing arCallOurs word
+                v: arCallOurs word
+                ; (somebody's waiting for it, after all? Then, we'll know, next time)
+                unless null? v -> if v\1 <> :nothing -> return v
+                arNothing v
                 return null
             ]
         ]
@@ -177,7 +184,9 @@ arCondition: function [v][ arExpect (arOtherCondition v) :logical "the condition
 arIf: function [opposite][
     f: arState\f
     arState\all: 1
-    c: arCondition arExpression
+    c: null
+    switch opposite -> c: arCondition arExpression
+                    -> c: arCondition arAsked
     then_: irLabel f "then"
     outside: irLabel f "after"
     switch opposite -> irBranch f c outside then_

@@ -89,6 +89,10 @@ arTakesOne?: function [word][ false ]
 arOnStack: function [][ null ]
 arWraps?: function [][ false ]
 arWholeBody: function [body][ arBlock body ]
+; (if this -> 1, & nothing otherwise: there's no value, then)
+arMissing: function [][ null ]
+; if ...: what comes right after it
+arAsked: function [][ arExpression ]
 arMoreThanEnough?: function [][ false ]
 arPieceTruth: function [v if_][ v ]
 arWanted: function [v][ false ]

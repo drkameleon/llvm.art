@@ -204,7 +204,7 @@ arTerm: function [][
         ; (condition)? -> this -> that
         if arNext? :symbol "?" [
             arSkip
-            return arNeeded arChoice v "both sides of `?`"
+            return arNeeded (arValued v) "both sides of `?`"
         ]
         return v
     ]
@@ -238,6 +238,8 @@ arWritten: function [token][
 ; just one value, in a block
 arInside: function [tokens][
     earlier: arEnter tokens
+    began: arState\began
+    arState\began: neg 1
     rest: arState\rest
     arState\rest: null
     arState\all: 1
@@ -247,6 +249,7 @@ arInside: function [tokens][
     arState\rest: rest
     ; (while inferring, we may not know yet what each word takes: the next round will)
     unless or? arState\inferring null? arPeek -> arFail "one value is enough: what's `" ++ (arWritten arPeek) ++ "` for?"
+    arState\began: began
     arLeave earlier
     v
 ]
@@ -271,6 +274,7 @@ arLastOf: function [tokens][
 ]
 
 arNeeded: function [v what][
+    if and? [arState\inferring][not? null? v] -> if v\1 = :nothing -> if arWanted v -> return arUnknown
     unless null? v -> return v
     other: arOtherMissing what
     if null? other -> arFail what ++ " should give a value"
@@ -318,7 +322,10 @@ arWord: function [word][
     if word = "xnor?" -> return arNot arEither word
     if word = "switch" [
         condition: arExpression
-        return arNeeded arChoice condition "both sides of `switch`"
+        v: arValued condition
+        ; (neither of them has anything to give? It was just for what they do, then)
+        if null? v -> unless arState\dead -> v: arMissing
+        return arNeeded v "both sides of `switch`"
     ]
     if word = "to" -> return arTo
     if word = "pi" -> return irConst 3.141592653589793
@@ -334,6 +341,9 @@ arWord: function [word][
 
 ; one of the functions we're compiling
 arCallOurs: function [word][
+    ; (all there is to a statement? Then, nobody's waiting for what it gives)
+    alone: and? [null? arState\into][and? [not? arState\valued][arState\began = arState\at - 1]]
+    if alone -> alone: and? [word? arState\beganWith][word = to :string arState\beganWith]
     found: get arState\functions word
     'arState\calls ++ @[arState\name word]
     arState\exact: true
@@ -343,7 +353,11 @@ arCallOurs: function [word][
         'checked ++ @[arExpect (arOtherArgument word v get found\types i) (get found\types i) "`" ++ word ++ "`: its `" ++ (get found\names i) ++ "`"]
     if arState\inferring [
         ; (nothing? Whose nothing it is, too - see arWanted)
-        if found\result = :nothing -> return @["poison" :nothing word]
+        if found\result = :nothing [
+            v: @["poison" :nothing word]
+            unless alone -> if arWanted v -> return arUnknown
+            return v
+        ]
         return @["poison" found\result]
     ]
     arCall (arInner word) checked
@@ -495,6 +509,18 @@ arPiece: function [][
 ]
 
 ; this, or that - with the value they give: null, if they don't
+; (this one's for its value)
+arValued: function [condition][
+    before_: arState\valued
+    arState\valued: true
+    v: arChoice condition
+    arState\valued: before_
+    v
+]
+nothingThere?: function [v][
+    if null? v -> return true
+    v\1 = :nothing
+]
 arChoice: function [condition][
     f: arState\f
     c: arCondition condition
@@ -506,6 +532,7 @@ arChoice: function [condition][
 
     arAt yes
     a: arBody
+    if nothingThere? a -> a: null
     aDead: arState\dead
     p: null
     if and? (not? aDead) not? null? a [
@@ -516,6 +543,7 @@ arChoice: function [condition][
 
     arAt no
     b: arBody
+    if nothingThere? b -> b: null
     bDead: arState\dead
     t: null
     unless null? a -> t: a\1
@@ -532,6 +560,28 @@ arChoice: function [condition][
             ]
         ]
     ]
+    ; (just one of them has something to give? Then, the other one gives whatever that is, for whoever's
+    ; using us: see arMissing)
+    late: null
+    if and? [and? [not? or? aDead bDead][arState\checked]][(null? a) <> null? b] [
+        missing: arMissing
+        unless null? missing -> switch null? b [
+            unless null? p [
+                any_: arVariable :pointer
+                irStore f missing any_
+                bDead: true
+            ]
+        ][
+            made: b
+            unless b\1 = :pointer -> if not? null? b\1 -> made: arOtherConversion b :pointer
+            unless or? [null? made][null? made\1] [
+                p: arVariable :pointer
+                irStore f made p
+                late: missing
+                b: null
+            ]
+        ]
+    ]
     if and? (not? bDead) not? null? b [
         ; (both of them? Of the same type, then)
         if and? (not? aDead) not? null? a -> b: arExpect b t "both sides"
@@ -542,6 +592,7 @@ arChoice: function [condition][
     irJump f done
 
     arAt given
+    unless null? late -> irStore f late p
     unless null? any_ [
         irStore f (arConvert irLoad f p :pointer) any_
         p: any_
@@ -552,6 +603,7 @@ arChoice: function [condition][
     arAt done
     arState\dead: and? aDead bDead
     gives: and? (or? aDead not? null? a) or? bDead not? null? b
+    if or? [not? null? late][not? null? any_] -> gives: true
     if or? arState\dead not? gives -> return null
     if null? p -> return arUnknown
     irLoad f p

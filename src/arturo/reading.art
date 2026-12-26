@@ -29,6 +29,8 @@ arState: #[
     calls: []           ; who calls whom: caller, called, caller, called...
     inferring: false    ; still looking for the types? Then, some may be unknown
     began: 0            ; where the statement we're in started
+    beganWith: null     ; ...& its first token
+    valued: false       ; is somebody waiting for what the last one in there gives?
     waiting: 0          ; how many more values are needed, by whoever this one's for
     waitsIn: 0          ; (...in which code: its size)
     learned: false      ; ...& did we find anything new, that's not what a function returns?
