@@ -209,6 +209,8 @@ arWholeOperation: function [op a b][
         return irBinary f (get arWholeOps op) a b
     ]
     unless arState\checked -> return irBinary f (get arWholeOps op) a b
+    ; (whoever's using us may not mind: they start over, then)
+    if arWraps? -> return irBinary f (get arWholeOps op) a b
     both: irCall f ("llvm.s" ++ (get arWholeOps op) ++ ".with.overflow.i64") @[a b]
     arStopIf (irExtract f both 1) tooBig
     irExtract f both 0

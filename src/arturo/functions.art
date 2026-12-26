@@ -86,8 +86,11 @@ arFunction: function [name_ body f][
     ]
     arState\body: body
     ignored: arStart name_
-    last_: arBlock body
-
+    arFinished arWholeBody body
+]
+; (last_: what its last statement gives)
+arFinished: function [last_][
+    f: arState\f
     if arState\dead [
         irUnreachable f
         return null

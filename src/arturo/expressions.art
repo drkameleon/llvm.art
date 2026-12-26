@@ -102,6 +102,11 @@ arOperand: function [][
     start: irMark arState\f
     all_: arState\all
     arState\all: 0
+    ; (whose are all these values? If only whoever's using us knows: they'll see to it)
+    if in? all_ [1 2] [
+        whole: arOnStack
+        unless null? whole -> return whole
+    ]
     arState\allOf: all_
     from: arState\at
     left: arTerm

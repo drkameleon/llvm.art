@@ -27,6 +27,7 @@
 ;   arEnded                     ...& if it's over, without returning anything
 ;   arOutside                   the code outside of all functions
 ;   arStart name                a function has just started
+;   arWholeBody body            ...& all of its code (the usual: `arBlock body`). What its last statement gives
 ;   arPower a b                 ^, for integers
 ;   arWhere token               where we are: for those who know the lines (see: `irPlace`)
 ;
@@ -39,6 +40,8 @@
 ;   arOtherStatement token      print, x\y: ... (false: it's not one of ours)
 ;   arHeld token start v        a value, on its own: f, d\f... (what it is - v, unless it's to be called)
 ;   arHeldTerm token start v    ...& as the last value of a statement: x: d\f 3
+;   arWraps?                    integers that are too big: do they start over? (false: it's an error)
+;   arOnStack                   d\f size d\g 1 2: all of what's left on that line, at once (null: one by one, as usual)
 ;   arPieceTruth v if_          and? [v]...: is it true? (if_: if it's nothing that can be either)
 ;   arWanted v                 a function that gives nothing back: may it, after all? Somebody needs it (true: we'll see, some other round)
 ;   arNothing v                 ...& nobody does
