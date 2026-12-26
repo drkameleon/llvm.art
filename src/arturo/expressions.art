@@ -424,7 +424,7 @@ arBoth: function [both name_][
     mark: irMark f
     inBlock: arPiece?
     first_: arOneOrPiece
-    if inBlock -> first_: arPieceTruth first_ both
+    if inBlock -> first_: arPieceTruth first_ true
     unless arPiece? [
         ; (the second one's value: before the first one's, as always)
         marks: @[mark irMark f]
