@@ -304,6 +304,8 @@ arLoopRange: function [start position][
     count: arVariable :i64
     irStore f start counter
     irStore f irConst 0 count
+    ignored: arCounts counter start by stop
+    ignored: arCounts count irConst 0 irConst 1 null
 
     inside: irLabel f "inside"
     next_: irLabel f "next"
@@ -336,9 +338,23 @@ arShadow: function [word v][
     earlier: @[key? arState\variables word null]
     if earlier\0 -> earlier: @[true get arState\variables word]
     p: arVariable v\1
+    unless null? p -> ignored: arNamed p word
     unless null? p -> irStore arState\f v p
     set arState\variables word p
     earlier
+]
+
+; (which variable that is - & one that just counts, from there on, so much at a time - up to
+; there, or null)
+arNamed: function [p word][
+    f: arState\f
+    if key? f "places" -> set f\places p\0 word
+    null
+]
+arCounts: function [p from by to_][
+    f: arState\f
+    if key? f "counters" -> set f\counters p\0 @[from by to_]
+    null
 ]
 
 arRestore: function [word earlier][

@@ -185,6 +185,17 @@ irEnd f ~"cleanupret from |pad\0| unwind to caller"
 irAt f "done"
 irReturn f null
 
+; what's read from where, & what's stored: for whoever wants to know
+f: irFunction p "traced" :i64 [n :i64]
+f\loads: #[]
+f\stores: []
+x: irVariable f :i64
+irStore f irParam f "n" x
+v: irLoad f x
+irReturn f v
+check "a load: which variable that was" (x\0) = get f\loads v\0
+check "a store: which variable, & what" and? [1 = size f\stores][(first f\stores) = @[x\0 irParam f "n"]]
+
 all: read? p
 check "LLVM is fine with all of them" true
 count all

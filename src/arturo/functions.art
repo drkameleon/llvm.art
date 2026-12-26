@@ -146,7 +146,7 @@ arInfer: function [definitions][
     arState\inferring: true
     learning: true
     rounds: 0
-    while [and? learning rounds < 5 + size definitions][
+    while [and? learning rounds < 16 + size definitions][
         learning: false
         rounds: rounds + 1
         ; (the last round finds them all - see: `arRecursive?`)
@@ -194,6 +194,8 @@ arProgram: function [definitions][
     p: irProgram "compiled"
     arState\program: p
     arState\f: null
+    ; (each round, the same names)
+    arState\pipes: 0
     loop ["sqrt" "sin" "cos" "exp" "log" "fabs" "floor" "ceil" "round"] 'one ->
         irDeclare p ("llvm." ++ one ++ ".f64") :f64 [:f64]
     irDeclare p "llvm.pow.f64" :f64 [:f64 :f64]

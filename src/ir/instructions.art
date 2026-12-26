@@ -109,14 +109,19 @@ irAllocate: function [f t count][
     irPointing v t
 ]
 
+; (f\loads: #[], f\stores: []: for whoever wants to know where each value came from, & what's
+; been stored - f\places & f\counters: see arShadow & arCounts)
 irLoad: function [f p][
     t: irPointed p
-    irResult f t "load " ++ (irType t) ++ ", ptr " ++ p\0
+    v: irResult f t "load " ++ (irType t) ++ ", ptr " ++ p\0
+    if key? f "loads" -> set f\loads v\0 p\0
+    v
 ]
 
 irStore: function [f v p][
     if 2 < size p -> irExpect f "what's stored in " ++ p\0 v p\2
     irEmit f "store " ++ (irTyped v) ++ ", ptr " ++ p\0
+    if key? f "stores" -> f\stores: f\stores ++ @[@[p\0 v]]
 ]
 
 ; a pointer to a field, or to an item - of the struct or the array it points to

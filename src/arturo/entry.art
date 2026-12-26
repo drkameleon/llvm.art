@@ -61,6 +61,11 @@
 ;   arOtherRepeated from        that's what a loop repeats, from that line of the code on (what `while` asks; its body)
 ;   arOtherBuiltin word values  neg, not, shl...: for values of other types (null: the usual)
 ;
+; Where does a value come from? With f\loads: #[], f\stores: [], f\places: #[] & f\counters: #[]
+; (all of them, or any): %register => the variable it was read from, [variable value] for
+; each thing that was stored, variable => its name, for the ones a loop makes - & which ones
+; just count: variable => [from by to] (`to` may be null: who knows)
+;
 ; & the program needs a function to call, when something goes wrong:
 ; `ar.stop`, with the position of the message in `arState\problems`
 ;
