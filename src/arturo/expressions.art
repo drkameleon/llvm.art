@@ -204,7 +204,8 @@ arTerm: function [][
         return v
     ]
     if kind = :word [
-        if arState\allOf > 0 -> if arTakesOne? to :string token -> arState\all: arState\allOf
+        ; (size d\f 3, as a statement: d\f isn't one - it's what `size` takes)
+        if arState\allOf > 0 -> if arTakesOne? to :string token -> arState\all: (arState\allOf = 2)? -> 1 -> arState\allOf
         v: arWord to :string token
         arState\all: 0
         ; (x ? -> this -> that)

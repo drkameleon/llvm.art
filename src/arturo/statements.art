@@ -62,6 +62,8 @@ arStatement: function [][
     unless null? arState\rest [
         rest: arState\rest
         arState\rest: null
+        ; (all of it taken? Then, it's what the statement gives)
+        unless null? v -> unless in? v\1 [:nothing "null" "poison"] -> rest: rest ++ @[v]
         unless arState\dead -> v: arLeftover rest
     ]
     arState\rest: outer
