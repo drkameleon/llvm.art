@@ -407,7 +407,7 @@ arBuiltin: function [word v][
     if in? word ["and" "or" "xor"] -> return irBinary f word a b
 
     ; (whoever's using us may want it to be just the 64 bits)
-    if and? word = "shl" arState\wraps -> return irBinary f "shl" a irBinary f "and" b irConst 63
+    if arState\wraps -> return irBinary f (word = "shl")? -> "shl" -> "ashr" a irBinary f "and" b irConst 63
 
     ; shl & shr
     far: irCompare f "ugt" b irConst 63
