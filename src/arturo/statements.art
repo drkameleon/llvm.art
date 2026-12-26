@@ -39,6 +39,7 @@ arVariable: function [t][
 ]
 
 arAssign: function [word v][
+    if v\1 = :nothing -> if arState\inferring -> if arWanted v -> v: arUnknown
     if v\1 = :nothing -> arFail "`" ++ word ++ "`: there's no value for it"
     p: null
     if key? arState\variables word -> p: get arState\variables word
@@ -144,7 +145,7 @@ arOneStatement: function [][
         if and? key? arState\functions word not? or? key? arState\variables word in? word arState\hidden [
             found: get arState\functions word
             if found\result = :nothing [
-                ignored: arCallOurs word
+                arNothing arCallOurs word
                 return null
             ]
         ]
@@ -163,7 +164,9 @@ arOneStatement: function [][
     arState\at: arState\at - 1
     start: arState\at
     arState\all: 2
-    arHeld token start arExpression
+    v: arHeld token start arExpression
+    unless null? v -> if v\1 = :nothing -> arNothing v
+    v
 ]
 
 ; (whoever's using us may know what else is true, or false: if 1 [...])

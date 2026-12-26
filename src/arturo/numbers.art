@@ -108,6 +108,7 @@ arNumber: function [v][
 ; for anything that should really be of that type, & not just close
 arExpect: function [v t what][
     if v\1 = t -> return v
+    if arState\inferring -> if v\1 = :nothing -> ignored: arWanted v
     ; (not known yet: it will be, the next time round)
     if arState\inferring -> return switch null? t -> v -> @["poison" t]
     if or? (null? v\1) null? t -> return arConvert v t

@@ -109,6 +109,11 @@ arOperand: function [][
         arState\spare: all_ = 3
         left: arHeldTerm (get arState\tokens from) from left
     ]
+    ; (key? d\f 3 "a": not the last one, but there may be more than enough)
+    if zero? all_ -> if arMoreThanEnough? [
+        arState\spare: true
+        left: arHeldTerm (get arState\tokens from) from left
+    ]
     arState\allOf: 0
     if arNext? :symbol "!" -> arSkip
     token: arPeek
@@ -240,6 +245,25 @@ arInside: function [tokens][
     v
 ]
 
+; [x > 0 x < 5]: they're all there, but it's the last one that counts
+arLastOf: function [tokens][
+    earlier: arEnter tokens
+    rest: arState\rest
+    arState\rest: null
+    arState\all: 1
+    v: arExpression
+    while [not? null? arPeek][
+        ; (while inferring, we may not know yet what each word takes: the next round will)
+        if arState\inferring -> break
+        ignored: v
+        v: arExpression
+    ]
+    unless null? arState\rest -> v: arLeftover arState\rest ++ @[v]
+    arState\rest: rest
+    arLeave earlier
+    v
+]
+
 arNeeded: function [v what][
     unless null? v -> return v
     other: arOtherMissing what
@@ -311,7 +335,11 @@ arCallOurs: function [word][
     checked: []
     loop.with:'i given 'v ->
         'checked ++ @[arExpect (arOtherArgument word v get found\types i) (get found\types i) "`" ++ word ++ "`: its `" ++ (get found\names i) ++ "`"]
-    if arState\inferring -> return @["poison" found\result]
+    if arState\inferring [
+        ; (nothing? Whose nothing it is, too - see arWanted)
+        if found\result = :nothing -> return @["poison" :nothing word]
+        return @["poison" found\result]
+    ]
     arCall (arInner word) checked
 ]
 
@@ -393,7 +421,9 @@ arBoth: function [both name_][
     name: "`" ++ name_ ++ "`: what it takes"
     f: arState\f
     mark: irMark f
+    inBlock: arPiece?
     first_: arOneOrPiece
+    if inBlock -> first_: arPieceTruth first_ both
     unless arPiece? [
         ; (the second one's value: before the first one's, as always)
         marks: @[mark irMark f]
@@ -412,7 +442,7 @@ arBoth: function [both name_][
     switch both -> irBranch f first_ more done
                 -> irBranch f first_ done more
     arAt more
-    second_: arExpect arPiece :logical name
+    second_: arExpect (arPieceTruth arPiece true) :logical name
     irStore f second_ result
     irJump f done
     arAt done
@@ -436,7 +466,13 @@ arOneOrPiece: function [][
     if arPiece? -> return arPiece
     arExpression
 ]
-arPiece?: function [][ or? (arNext? :block null) arNext? :symbol "->" ]
+arPiece?: function [][
+    if arNext? :symbol "->" -> return true
+    unless arNext? :block null -> return false
+    ; (["a"] = x: that's a value, to be compared)
+    after: get arState\tokens min @[arState\at + 1 (size arState\tokens) - 1]
+    not? and? [symbol? after][in? to :string after ["=" "<>" "++" "--"]]
+]
 
 ; [a value], or -> a value
 arPiece: function [][
@@ -449,7 +485,7 @@ arPiece: function [][
     several: false
     loop tokens 'one -> if (type one) = :label -> several: true
     if several -> return arNeeded (arBlock tokens) "that block"
-    arInside tokens
+    arLastOf tokens
 ]
 
 ; this, or that - with the value they give: null, if they don't
