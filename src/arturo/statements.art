@@ -310,7 +310,48 @@ arLoopRange: function [start position][
     distance: irSelect f up (irBinary f "sub" stop start) irBinary f "sub" start stop
     last_: irBinary f "udiv" distance by
     down: irBinary f "sub" irConst 0 by
-    step: irSelect f up by down
+    outside: irLabel f "after"
+    ; (the innermost ones, once for each way: a step that's always the same is what makes the
+    ; difference, for whoever comes after us)
+    if arTwice? start stop [
+        at_: arState\at
+        upwards: irLabel f "up"
+        downwards: irLabel f "down"
+        irBranch f up upwards downwards
+        arAt downwards
+        arRangeGone start by stop last_ down word position outside
+        arState\at: at_
+        arAt upwards
+        arRangeGone start by stop last_ by word position outside
+        arAt outside
+        return null
+    ]
+    arRangeGone start by stop last_ (irSelect f up by down) word position outside
+    arAt outside
+]
+; is it worth it? Only if nobody can tell which way it goes, & if there's no other loop in there
+arTwice?: function [start stop][
+    if or? [not? looping\ways][arState\inferring] -> return false
+    if and? [not? null? arKnown start][not? null? arKnown stop] -> return false
+    body: arPeek
+    unless block? body -> return false
+    and? [40 > arLength body][not? arLoops? body]
+]
+; (ways: is anybody interested? - floats: 1.0 / 0.0 is an error, as in Arturo)
+looping: #[ways: true floats: true]
+arLength: function [toks][
+    n: size toks
+    loop toks 'tk -> if in? type tk [:block :inline] -> n: n + arLength to :block tk
+    n
+]
+arLoops?: function [toks][
+    some? toks 'tk [
+        inner: in? type tk [:block :inline]
+        or? [and? [inner][arLoops? to :block tk]][and? [(type tk) = :word][in? to :string tk ["loop" "while" "map" "select" "do" "function" "method"]]]
+    ]
+]
+arRangeGone: function [start by stop last_ step word position outside][
+    f: arState\f
     counter: arVariable :i64
     count: arVariable :i64
     irStore f start counter
@@ -321,7 +362,6 @@ arLoopRange: function [start position][
     inside: irLabel f "inside"
     next_: irLabel f "next"
     more: irLabel f "more"
-    outside: irLabel f "after"
     irJump f inside
     arAt inside
 
@@ -341,7 +381,7 @@ arLoopRange: function [start position][
     irStore f (irBinary f "add" irLoad f counter step) counter
     irStore f (irBinary f "add" done irConst 1) count
     irJump f inside
-    arAt outside
+    null
 ]
 
 ; -> [was it there? what it was]

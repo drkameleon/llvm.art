@@ -176,6 +176,7 @@ arReal: function [op a b][
 ]
 
 arNotZero: function [op b][
+    if and? [b\1 = :f64][not? looping\floats] -> return null
     known: arKnown b
     unless null? known [
         if and? (known <> "0") known <> "0.0" -> return null
@@ -188,6 +189,43 @@ arNotZero: function [op b][
     ]
     arStopIf (irCompare arState\f test b zero) "`" ++ op ++ "`: division by zero"
     null
+]
+
+; (x + 1) % n: once around, & back to the start - nearly always, that's just x + 1; if not,
+; x + 1 - n. A division takes longer than all the rest of it: so, only if it's neither
+arSummed?: function [v][
+    code: arState\f\code
+    i: (size code) - 1
+    last_: max @[0 i - 30]
+    while [i >= last_][
+        line: to :string get code i
+        if contains? line v\0 ++ " = " -> return or? [contains? line " = add "][contains? line " = sub "]
+        i: i - 1
+    ]
+    false
+]
+arAround: function [a b][
+    f: arState\f
+    r: arVariable :i64
+    more: irLabel f "further"
+    around: irLabel f "around"
+    divide: irLabel f "divide"
+    done: irLabel f "rest"
+    positive: irCompare f "sgt" b irConst 0
+    irStore f a r
+    irBranch f (irBinary f "and" positive irCompare f "ult" a b) done more
+    arAt more
+    less: irBinary f "sub" a b
+    fine: irBinary f "and" positive irCompare f "sge" a irConst 0
+    irBranch f (irBinary f "and" fine irCompare f "ult" less b) around divide
+    arAt around
+    irStore f less r
+    irJump f done
+    arAt divide
+    irStore f (irBinary f "srem" a b) r
+    irJump f done
+    arAt done
+    irLoad f r
 ]
 
 ; (the machine's integers start over, when they get too big. Ours don't)
@@ -206,6 +244,7 @@ arWholeOperation: function [op a b][
             minusOne: irCompare f "eq" b irConst neg 1
             arStopIf (irBinary f "and" smallest minusOne) tooBig
         ]
+        if and? [op = "%"][and? [looping\ways][and? [null? arKnown b][arSummed? a]]] -> return arAround a b
         return irBinary f (get arWholeOps op) a b
     ]
     unless arState\checked -> return irBinary f (get arWholeOps op) a b
