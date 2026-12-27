@@ -319,14 +319,14 @@ arLoopRange: function [start position][
         downwards: irLabel f "down"
         irBranch f up upwards downwards
         arAt downwards
-        arRangeGone start by stop last_ down word position outside
+        arRangeGone start by stop last_ down word position outside "down"
         arState\at: at_
         arAt upwards
-        arRangeGone start by stop last_ by word position outside
+        arRangeGone start by stop last_ by word position outside "up"
         arAt outside
         return null
     ]
-    arRangeGone start by stop last_ (irSelect f up by down) word position outside
+    arRangeGone start by stop last_ (irSelect f up by down) word position outside ""
     arAt outside
 ]
 ; is it worth it? Only if nobody can tell which way it goes, & if there's no other loop in there
@@ -334,8 +334,23 @@ arTwice?: function [start stop][
     if or? [not? looping\ways][arState\inferring] -> return false
     if and? [not? null? arKnown start][not? null? arKnown stop] -> return false
     body: arPeek
+    if and? [symbol? body]["->" = to :string body] -> body: arArrowed
     unless block? body -> return false
     and? [40 > arLength body][not? arLoops? body]
+]
+; (-> x: x + 1 - what comes after it, that is: as far as the next `y: ...`)
+arArrowed: function [][
+    toks: arState\tokens
+    at_: arState\at + 1
+    found: []
+    while [at_ < size toks][
+        tk: get toks at_
+        if and? [not? empty? found][in? type tk [:label :pathlabel]] -> break
+        found: found ++ @[tk]
+        if 60 < size found -> break
+        at_: at_ + 1
+    ]
+    found
 ]
 ; (ways: is anybody interested? - floats: 1.0 / 0.0 is an error, as in Arturo)
 looping: #[ways: true floats: true]
@@ -350,7 +365,7 @@ arLoops?: function [toks][
         or? [and? [inner][arLoops? to :block tk]][and? [(type tk) = :word][in? to :string tk ["loop" "while" "map" "select" "do" "function" "method"]]]
     ]
 ]
-arRangeGone: function [start by stop last_ step word position outside][
+arRangeGone: function [start by stop last_ step word position outside way][
     f: arState\f
     counter: arVariable :i64
     count: arVariable :i64
@@ -375,11 +390,21 @@ arRangeGone: function [start by stop last_ step word position outside][
 
     irJump f next_
     arAt next_
+    ; (one by one? Then, it's over once we're there: no need to count them, too)
+    if and? [null? position][and? [not? null? arKnown by][1 = to :integer arKnown by]] -> if in? way ["up" "down"] [
+        now_: irLoad f counter
+        irBranch f (irCompare f (way = "up")? -> "slt" -> "sgt" now_ stop) more outside
+        arAt more
+        irStore f (irBinary f "add nsw" now_ irConst (way = "up")? -> 1 -> neg 1) counter
+        irJump f inside
+        return null
+    ]
     done: irLoad f count
     irBranch f (irCompare f "ult" done last_) more outside
     arAt more
-    irStore f (irBinary f "add" irLoad f counter step) counter
-    irStore f (irBinary f "add" done irConst 1) count
+    ; (never past the last one: so, it doesn't start over)
+    irStore f (irBinary f "add nsw" irLoad f counter step) counter
+    irStore f (irBinary f "add nuw nsw" done irConst 1) count
     irJump f inside
     null
 ]

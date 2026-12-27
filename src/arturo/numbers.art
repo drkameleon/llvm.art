@@ -228,6 +228,35 @@ arAround: function [a b][
     irLoad f r
 ]
 
+; x / 2, x % 256: a few instructions, with an x that might be negative - & just one, if it isn't. It hardly ever is: so,
+; is it? (known_: b, if we know it - anything but a power of two: as always)
+arDivided: function [op a b][
+    f: arState\f
+    signed: (op = "%")? -> "srem" -> "sdiv"
+    known_: arKnown b
+    if or? [null? known_][not? null? arKnown a] -> return irBinary f signed a b
+    n: to :integer known_
+    if or? [n < 2][not? zero? and n n - 1] -> return irBinary f signed a b
+    p: arState\program
+    unless key? p "rarely" -> set p "rarely" irNote p "!{!\"branch_weights\", i32 1, i32 1048576}"
+    below: irLabel f "below"
+    above: irLabel f "above"
+    done: irLabel f "divided"
+    shift: 0
+    while [(shl 1 shift) < n] -> shift: shift + 1
+    irEnd f "br i1 " ++ (get irCompare f "slt" a irConstAs a\1 0 0) ++ ", " ++ (irLabelled below) ++ ", " ++ (irLabelled above) ++ ", !prof " ++ get p "rarely"
+    arAt above
+    x: null
+    switch op = "%" -> x: irBinary f "and" a irConstAs a\1 n - 1
+                    -> x: irBinary f "lshr" a irConstAs a\1 shift
+    irJump f done
+    arAt below
+    y: irBinary f signed a b
+    irJump f done
+    arAt done
+    irPhi f a\1 @[x above y below]
+]
+
 ; (the machine's integers start over, when they get too big. Ours don't)
 arWholeOperation: function [op a b][
     f: arState\f
@@ -245,6 +274,7 @@ arWholeOperation: function [op a b][
             arStopIf (irBinary f "and" smallest minusOne) tooBig
         ]
         if and? [op = "%"][and? [looping\ways][and? [null? arKnown b][arSummed? a]]] -> return arAround a b
+        if looping\ways -> return arDivided op a b
         return irBinary f (get arWholeOps op) a b
     ]
     unless arState\checked -> return irBinary f (get arWholeOps op) a b
