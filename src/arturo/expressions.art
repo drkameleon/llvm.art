@@ -281,9 +281,13 @@ arNeeded: function [v what][
     other
 ]
 
+; name => what it is, for ever: whoever's using us may know a few
+constants: #[here: #[] on: false]
 arWord: function [word][
     if word = "true" -> return irConst true
     if word = "false" -> return irConst false
+    ; (LIMIT: 100 - given just that, & nothing else, ever: see `constants`)
+    if constants\on -> if key? constants\here word -> return get constants\here word
     if key? arState\variables word [
         p: get arState\variables word
         if null? p -> return arUnknown
