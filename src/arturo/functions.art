@@ -183,6 +183,8 @@ arInfer: function [definitions][
                 ]
             ]
         ]
+        ; (there's something else to try, then?)
+        if arState\learned -> learning: true
     ]
     arState\inferring: false
     loop definitions 'one [
