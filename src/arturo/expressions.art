@@ -619,6 +619,6 @@ arBody: function [][
         arSkip
         return arStatement
     ]
-    unless arNext? :block null -> arFail "there should be a block there - or an arrow"
+    unless arNext? :block null -> arFail "there should be a block there - or an arrow" ++ (null? arPeek)? -> "" -> ", not `" ++ (arWritten arPeek) ++ "`"
     arBlock arTake
 ]

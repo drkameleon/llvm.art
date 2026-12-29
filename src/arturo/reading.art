@@ -75,7 +75,7 @@ arSkip: function [][
 
 arTake: function [][
     token: arPeek
-    if null? token -> arFail "there's something missing at the end"
+    if null? token -> arFail "there's something missing" ++ (empty? arState\tokens)? -> " there" -> " after `" ++ (arWritten last arState\tokens) ++ "`"
     arState\at: arState\at + 1
     token
 ]
