@@ -443,8 +443,13 @@ arRestore: function [word earlier][
 arReturn: function [][
     v: null
     arState\all: 1
+    arState\leftAt: null
     unless null? arPeek -> v: arExpression
     ignored: arGiveBack v
+    ; (if n > 1 -> return x  n: we've gone past the `n`, in case that's for x - but anybody who doesn't return, there,
+    ; has to come by)
+    unless null? arState\leftAt -> arState\at: arState\leftAt
+    arState\leftAt: null
     arDead
 ]
 

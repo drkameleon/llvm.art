@@ -20,6 +20,7 @@ arState: #[
     name: ""            ; its name
     variables: #[]      ; its variables: name => pointer
     returned: []        ; the types of whatever it returns
+    leftAt: null        ; return x y: what comes after x, if that turns out to be a value, & not a function
     unsure: false       ; ...or does it return something we know nothing about, yet?
     result: null        ; the type it has to return
     dead: false         ; did it just return? Then, what follows is never reached
